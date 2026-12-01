@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { ChevronDown, ChevronUp, Plane, PlaneLanding, PlaneTakeoff, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Clock, Info, Plane, PlaneLanding, PlaneTakeoff, X } from "lucide-react";
 import { PLANE_PATH } from "@/components/flights/plane-path";
 import {
   duration, flightProgress, flightStateAt, hhmm, useNow,
@@ -20,6 +20,7 @@ import {
 
 const SERIF = "[font-family:var(--font-display-face)] font-normal";
 const EASE = "cubic-bezier(0.2,0,0,1)";
+const FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-[var(--fl-pr)] focus-visible:ring-inset";
 
 /* ---------------- preferencias del navegador ---------------- */
 
@@ -137,6 +138,12 @@ function copyFor(f: FriendFlight, state: FlightState, now: number, live: boolean
   const route = <span className="font-medium text-[var(--fl-tx2)]"> · {f.from.iata} → {f.to.iata}</span>;
   const local = f.to.tz !== f.from.tz ? " hora local" : "";
   switch (state) {
+    case "delayed":
+      return { Icon: Clock, mute: true, title: <>{f.friendName} sale con retraso</>,
+        sub: `${hhmm(f.depAt, f.from.tz)} en vez de ${hhmm(f.scheduledDepAt, f.from.tz)} · +${duration(new Date(f.depAt).getTime() - new Date(f.scheduledDepAt).getTime())}` };
+    case "cancelled":
+      return { Icon: Info, mute: true, title: <>Su vuelo se ha cancelado{route}</>,
+        sub: `Salía a las ${hhmm(f.scheduledDepAt, f.from.tz)}` };
     case "scheduled":
       return { Icon: PlaneTakeoff, mute: true, title: <>{f.friendName} vuela pronto{route}</>,
         sub: `Sale a las ${hhmm(f.depAt, f.from.tz)} · dentro de ${duration(new Date(f.depAt).getTime() - now)}` };
@@ -147,7 +154,7 @@ function copyFor(f: FriendFlight, state: FlightState, now: number, live: boolean
           : `Estimado · llega sobre las ${hhmm(f.arrAt, f.to.tz)}` };
     case "landed":
       return { Icon: PlaneLanding, title: <>{f.friendName} ya está en {f.to.city}</>,
-        sub: `Aterrizó a las ${hhmm(f.arrAt, f.to.tz)}${local}` };
+        sub: f.arrExact ? `Aterrizó a las ${hhmm(f.arrAt, f.to.tz)}${local}` : `${f.from.iata} → ${f.to.iata}` };
   }
 }
 
@@ -162,6 +169,18 @@ function tzDiffLabel(tz: string, now: number) {
 function ago(iso: string, now: number) {
   const m = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60000));
   return m < 1 ? "Actualizado ahora" : `Actualizado hace ${m} min`;
+}
+
+/* ---------------- cita de la fuente ---------------- */
+
+/** Lo exige el plan de AeroDataBox: se cita cuando se enseñan sus datos. */
+function Attribution() {
+  return (
+    <a href="https://aerodatabox.com" target="_blank" rel="noopener noreferrer"
+      className={`mt-2 inline-block rounded text-[11px] text-[var(--fl-tx2)] underline underline-offset-2 ${FOCUS_RING}`}>
+      Datos: AeroDataBox
+    </a>
+  );
 }
 
 /* ---------------- cuerpo desplegado ---------------- */
@@ -205,6 +224,7 @@ function FlightBody({ flight: f, p, live, now, active = true, aligned = false }:
           <span className="text-[12px] text-[var(--fl-tx2)]">{ago(f.updatedAt, now)}</span>
         </div>
       )}
+      {f.status && <Attribution />}
     </div>
   );
 }
@@ -230,7 +250,6 @@ function IconBubble({ Icon, mute }: { Icon: typeof Plane; mute?: boolean }) {
   );
 }
 
-const FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-[var(--fl-pr)] focus-visible:ring-inset";
 
 export function FlightLine({ flight, chatId }: {  flight: FriendFlight;  /** Para recordar si estaba desplegada en este chat hasta que aterrice. */  chatId: string;}) {
   const now = useNow();
@@ -319,22 +338,25 @@ function ProgressBar({ p, estimated, reduced }: { p: number; estimated: boolean;
 
 /* ---------------- perfil de tu amistad ---------------- */
 
-/** Encima del pasaporte, solo mientras vuela. Siempre desplegada, sin chevron. */
+/** Encima del pasaporte: mientras vuela (siempre desplegada, sin chevron) o si va con retraso o cancelado. */
 export function FlightCard({ flight }: { flight: FriendFlight }) {
   const now = useNow();
-  if (flightStateAt(flight, now) !== "airborne") return null;
+  const state = flightStateAt(flight, now);
+  if (state === "scheduled" || state === "landed") return null;
   const { p, live } = flightProgress(flight, now);
-  const c = copyFor(flight, "airborne", now, live);
+  const c = copyFor(flight, state, now, live);
   return (
     <section aria-label={`Vuelo de ${flight.friendName}`} className="overflow-hidden rounded-lg border border-[var(--fl-bd)] bg-[var(--fl-bg)]">
       <div className="flex min-h-14 items-center gap-3 px-4">
-        <IconBubble Icon={c.Icon} />
+        <IconBubble Icon={c.Icon} mute={c.mute} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[14px] font-semibold text-[var(--fl-tx)]">{c.title}</span>
           <span className="mt-px block truncate text-[12px] tabular-nums text-[var(--fl-tx2)]">{c.sub}</span>
         </span>
       </div>
-      <FlightBody flight={flight} p={p} live={live} now={now} />
+      {state === "airborne"
+        ? <FlightBody flight={flight} p={p} live={live} now={now} />
+        : flight.status && <div className="pb-3 pl-[60px] pr-4"><Attribution /></div>}
     </section>
   );
 }
@@ -343,7 +365,7 @@ export function FlightCard({ flight }: { flight: FriendFlight }) {
 
 /** Envuelve el avatar: <span className="relative">{avatar}<FlightBadge state="airborne" /></span> */
 export function FlightBadge({ state }: { state: FlightState }) {
-  if (state === "landed") return null;
+  if (state === "landed" || state === "cancelled") return null;
   const air = state === "airborne";
   return (
     <span aria-hidden="true"
