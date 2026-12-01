@@ -286,6 +286,20 @@ export function ChatConversation({
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const oldestIdRef = useRef<number | null>(null);
+  // Siempre apunta a la última loadReactions (se actualiza más abajo, tras definirla).
+  const loadReactionsRef = useRef<() => Promise<void>>(async () => {});
+  const isNearBottomRef = useRef(true);
+  const observerReadyRef = useRef(false);
+  // «Ir a lo último» (board m-recorrer): away from the end, and how many arrived meanwhile.
+  const [awayFromEnd, setAwayFromEnd] = useState(false);
+  const [newWhileAway, setNewWhileAway] = useState(0);
+  const lastMsgIdRef = useRef<number | null>(null);
+  // The whole chat for the ruler (fn_chat_indice), and the loaded stretch when it is not the latest
+  // one (after jumping to an old milestone): its position and last message.
+  const [indice, setIndice] = useState<ChatIndice | null>(null);
+  const [detached, setDetached] = useState<{ start: number; endId: number } | null>(null);
+  const detachedRef = useRef(detached);
+  useEffect(() => { detachedRef.current = detached; }, [detached]);
   const topSentinelRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const pendingTaskListRef = useRef<TareaRow[]>([]);
@@ -620,18 +634,6 @@ export function ChatConversation({
     };
   }, [chat.chat_id, currentUserId]);
 
-  const isNearBottomRef = useRef(true);
-  const observerReadyRef = useRef(false);
-  // «Ir a lo último» (board m-recorrer): away from the end, and how many arrived meanwhile.
-  const [awayFromEnd, setAwayFromEnd] = useState(false);
-  const [newWhileAway, setNewWhileAway] = useState(0);
-  const lastMsgIdRef = useRef<number | null>(null);
-  // The whole chat for the ruler (fn_chat_indice), and the loaded stretch when it is not the latest
-  // one (after jumping to an old milestone): its position and last message.
-  const [indice, setIndice] = useState<ChatIndice | null>(null);
-  const [detached, setDetached] = useState<{ start: number; endId: number } | null>(null);
-  const detachedRef = useRef(detached);
-  useEffect(() => { detachedRef.current = detached; }, [detached]);
   // While an old stretch loads: the day it belongs to, for the loading rows.
   const [jumping, setJumping] = useState<ChapterLabel | null>(null);
   const [loadingNewer, setLoadingNewer] = useState(false);
@@ -842,7 +844,6 @@ export function ChatConversation({
       logError("Error leyendo reacciones", e);
     }
   };
-  const loadReactionsRef = useRef(loadReactions);
   useEffect(() => { loadReactionsRef.current = loadReactions; });
 
   const myReactionOf = (msgId: number) => reactions[msgId]?.find((r) => r.mia)?.emoji ?? null;
@@ -1182,11 +1183,13 @@ export function ChatConversation({
   // Opened from a search result: once the first page is in, go to that message (loading its
   // stretch if it is older than what came in). After the open-at-the-bottom scroll.
   const jumpToMessageRef = useRef<(id: number) => void>(() => {});
-  jumpToMessageRef.current = (id: number) => {
-    if (document.getElementById(`msg-${id}`)) scrollToMessage(id);
-    else void revealMessageRef.current(id);
-  };
   const revealMessageRef = useRef<(id: number) => Promise<void>>(async () => {});
+  useEffect(() => {
+    jumpToMessageRef.current = (id: number) => {
+      if (document.getElementById(`msg-${id}`)) scrollToMessage(id);
+      else void revealMessageRef.current(id);
+    };
+  });
   const initialJumpDoneRef = useRef(false);
   useEffect(() => {
     if (!initialMessageId || loading || initialJumpDoneRef.current) return;
@@ -2558,6 +2561,48 @@ export function ChatConversation({
   // Vuelo de la otra persona (solo en chats 1 a 1): línea fija arriba, plegada o desplegada.
   const otherFlight = useFriendFlight(chat.tipo === "DIRECTO" ? chat.miembros.find((m) => m.id !== currentUserId)?.id : null);
 
+  const trip = planInfo ? { start: new Date(planInfo.inicio_at), end: new Date(planInfo.fin_at) } : null;
+  const loadedReal = messages.filter((m) => m.id > 0);
+  const indexMaxId = indice?.max_id ?? 0;
+  const dayFromString = (d: string) => {
+    const [y, mo, day] = d.split("-").map(Number);
+    return new Date(y, mo - 1, day);
+  };
+  const dayLabelFor = (id: number) => {
+    const d = indice ? [...indice.dias].reverse().find((x) => x.primer_id <= id) : null;
+    return d ? chapterLabel(dayFromString(d.dia), new Date(), trip) : null;
+  };
+
+  /** Jump to an old message: load only the stretch around it, not everything in between. */
+  const revealMessage = async (id: number) => {
+    setJumping(dayLabelFor(id) ?? { title: "Cargando", subtitle: "" });
+    try {
+      const rows = await listMensajesTramoEndpoint(chat.chat_id, id, 25, 25);
+      if (rows.length === 0) return;
+      const latestKnown = Math.max(indexMaxId, ...loadedReal.map((m) => m.id));
+      const last = rows[rows.length - 1];
+      isNearBottomRef.current = false;
+      setMessages(rows.map((r) => {
+        const { orden, ...m } = r;
+        void orden;
+        return m;
+      }));
+      oldestIdRef.current = rows[0].id;
+      setHasMore(rows[0].orden > 0);
+      setDetached(last.id < latestKnown ? { start: rows[0].orden, endId: last.id } : null);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      setHighlightedId(id);
+      setTimeout(() => setHighlightedId(null), 2000);
+    } catch (e) {
+      console.error("[chat] Error saltando al mensaje:", (e as { message?: string })?.message ?? String(e));
+    } finally {
+      setJumping(null);
+    }
+  };
+  useEffect(() => {
+    revealMessageRef.current = revealMessage;
+  });
+
   if (showInfo && isPhone) {
     return <div className={containerClassName ?? "flex h-[calc(100dvh-var(--space-20)-env(safe-area-inset-bottom))] flex-col md:h-[calc(100dvh-var(--space-16))]"}>{infoPanel("screen")}</div>;
   }
@@ -2571,7 +2616,6 @@ export function ChatConversation({
 
   // Bitácora: chapters per day and turns per person (see bitacora/timeline.ts).
   // In a plan's chat the days count towards the trip («faltan 14 días», «Día 2»).
-  const trip = planInfo ? { start: new Date(planInfo.inicio_at), end: new Date(planInfo.fin_at) } : null;
   // Shown in time order: a message created out of order (the plan's welcome before the guest demo's
   // backdated ones) would otherwise open the same day twice.
   // In an old stretch, what arrives meanwhile waits below it until you go back to the latest.
@@ -2599,14 +2643,8 @@ export function ChatConversation({
     return `${reactionWho(r)} ${r.total === 1 ? "reaccionó" : "reaccionaron"} con ${r.emoji}. Toca para reaccionar igual`;
   };
   // The ruler covers the whole chat (fn_chat_indice) plus what arrived after reading it.
-  const loadedReal = messages.filter((m) => m.id > 0);
-  const indexMaxId = indice?.max_id ?? 0;
   const arrived = indice ? loadedReal.filter((m) => m.id > indexMaxId).sort((a, b) => a.id - b.id) : [];
   const rulerTotal = indice ? indice.total + arrived.length : loadedReal.length;
-  const dayFromString = (d: string) => {
-    const [y, mo, day] = d.split("-").map(Number);
-    return new Date(y, mo - 1, day);
-  };
   // Same rule as fn_momento_decidido (the «Decisiones» count): with a saved result only «decidida»
   // counts (a tie is not a decision); older polls without it, closed or past their date.
   const pollDecided = (p: PollData) => (p.resultado
@@ -2649,38 +2687,6 @@ export function ChatConversation({
   const loadedCount = detached ? loadedReal.filter((m) => m.id <= detached.endId).length : loadedReal.length;
   const loadedFrom = detached ? detached.start : Math.max(0, rulerTotal - loadedCount);
 
-  const dayLabelFor = (id: number) => {
-    const d = indice ? [...indice.dias].reverse().find((x) => x.primer_id <= id) : null;
-    return d ? chapterLabel(dayFromString(d.dia), new Date(), trip) : null;
-  };
-
-  /** Jump to an old message: load only the stretch around it, not everything in between. */
-  const revealMessage = async (id: number) => {
-    setJumping(dayLabelFor(id) ?? { title: "Cargando", subtitle: "" });
-    try {
-      const rows = await listMensajesTramoEndpoint(chat.chat_id, id, 25, 25);
-      if (rows.length === 0) return;
-      const latestKnown = Math.max(indexMaxId, ...loadedReal.map((m) => m.id));
-      const last = rows[rows.length - 1];
-      isNearBottomRef.current = false;
-      setMessages(rows.map((r) => {
-        const { orden, ...m } = r;
-        void orden;
-        return m;
-      }));
-      oldestIdRef.current = rows[0].id;
-      setHasMore(rows[0].orden > 0);
-      setDetached(last.id < latestKnown ? { start: rows[0].orden, endId: last.id } : null);
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      setHighlightedId(id);
-      setTimeout(() => setHighlightedId(null), 2000);
-    } catch (e) {
-      console.error("[chat] Error saltando al mensaje:", (e as { message?: string })?.message ?? String(e));
-    } finally {
-      setJumping(null);
-    }
-  };
-  revealMessageRef.current = revealMessage;
 
   /** «Ir a lo último»: from an old stretch, load the latest messages again. */
   const goToLatest = async () => {
@@ -2751,11 +2757,14 @@ export function ChatConversation({
             anchor={{ x: contextMenu.x, y: contextMenu.y, place: contextMenu.place }}
             reactionsOnly={contextMenu.reactionsOnly}
             onClose={closeOverlays}
+            // eslint-disable-next-line react-hooks/refs -- falso positivo: es un manejador de clic, no se ejecuta al pintar
             onReact={(emoji) => { reactTo(m.id, emoji); closeOverlays(); }}
+            // eslint-disable-next-line react-hooks/refs -- falso positivo: es un manejador de clic, no se ejecuta al pintar
             onReply={() => { setReplyingTo(m); closeOverlays(); setTimeout(() => inputRef.current?.focus(), 50); }}
             onEdit={() => { setEditingMsg(m); setText(m.texto); closeOverlays(); setTimeout(() => inputRef.current?.focus(), 50); }}
             onForward={() => { setForwardMsg(m); closeOverlays(); }}
             onCopy={() => { void navigator.clipboard.writeText(m.texto); closeOverlays(); }}
+            // eslint-disable-next-line react-hooks/refs -- falso positivo: es un manejador de clic, no se ejecuta al pintar
             onPin={() => { togglePin(m.id); closeOverlays(); }}
             onStar={() => { toggleStar(m.id); closeOverlays(); }}
             onDelete={() => { setDeleting(m); closeOverlays(); }}

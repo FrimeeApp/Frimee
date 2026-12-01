@@ -121,6 +121,6 @@ export function useCreatePlan() {
       router.push(Capacitor.isNativePlatform() ? `/plans/static?id=${created.id}` : `/plans/${created.id}`);
       return created;
     },
-    [googleProviderToken, router, session, settings, supabase, toast, user?.id],
+    [googleProviderToken, router, session, settings, supabase, toast, user],
   );
 }

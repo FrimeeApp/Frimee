@@ -91,6 +91,8 @@ export default function CreateMenu(props: Props) {
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const [view, setView] = useState<"menu" | "unirme">("menu");
   const [subOpen, setSubOpen] = useState(false);
+  // El botón «Gasto en otro plan», contra el que se coloca el submenú (se guarda con una ref de callback).
+  const [subAnchor, setSubAnchor] = useState<HTMLElement | null>(null);
   const [subQuery, setSubQuery] = useState("");
   const [joinText, setJoinText] = useState("");
   const [joinError, setJoinError] = useState(false);
@@ -269,6 +271,7 @@ export default function CreateMenu(props: Props) {
                 <button
                   key={o.key}
                   data-key={o.key}
+                  ref={o.submenu ? setSubAnchor : undefined}
                   type="button"
                   role="menuitem"
                   aria-haspopup={o.submenu ? "menu" : undefined}
@@ -314,7 +317,7 @@ export default function CreateMenu(props: Props) {
         <SubmenuPlans
           ref={subRef}
           left={pos.left + 292 + 4}
-          anchor={menuRef.current?.querySelector<HTMLElement>('[data-key="gasto-otro"]') ?? null}
+          anchor={subAnchor}
           plans={otherPlans}
           loading={plans === null}
           showSearch={activeCount > 6}

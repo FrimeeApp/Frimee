@@ -204,7 +204,7 @@ export default function AddGastoSheet({ planId, userId, planName, gasto, initial
 
   const totalNum = r2(num(total));
   const nombreDe = (uid: string) => uid === userId ? "Tú" : firstName(miembros.find((m) => m.user_id === uid));
-  const participantes = miembros.filter((m) => seleccionados.has(m.user_id));
+  const participantes = useMemo(() => miembros.filter((m) => seleccionados.has(m.user_id)), [miembros, seleccionados]);
   const n = participantes.length;
   const pagador = miembros.find((m) => m.user_id === pagadoPor);
   const fmt = (v: number) => formatMoney(v, moneda);

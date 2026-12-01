@@ -307,33 +307,6 @@ export default function SettingsPage() {
     return () => media.removeListener(onChange);
   }, [form.theme, settingsLoading]);
 
-  const navigate = () => {
-    if (Capacitor.isNativePlatform()) {
-      const profileHref = user?.id ? `/profile/static?id=${user.id}` : "/calendar";
-      router.push(profileHref);
-    } else if (typeof window !== "undefined" && window.history.length > 1) {
-      router.back();
-    } else {
-      router.push(user?.id ? `/profile/${user.id}` : "/calendar");
-    }
-  };
-
-  const goBack = async () => {
-    if (!hasChanges || busyAction !== null) {
-      navigate();
-      return;
-    }
-    const ok = await onSaveSettings();
-    if (ok) navigate();
-  };
-
-  useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
-    const listenerPromise = App.addListener("backButton", () => { void goBack(); });
-    return () => { void listenerPromise.then((h) => h.remove()); };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasChanges, busyAction]);
-
   const uploadSelectedImage = async (file: File) => {
     if (!user?.id) return;
     setSaveMsg(null);
@@ -477,6 +450,33 @@ export default function SettingsPage() {
       setBusyAction(null);
     }
   };
+
+  const navigate = () => {
+    if (Capacitor.isNativePlatform()) {
+      const profileHref = user?.id ? `/profile/static?id=${user.id}` : "/calendar";
+      router.push(profileHref);
+    } else if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back();
+    } else {
+      router.push(user?.id ? `/profile/${user.id}` : "/calendar");
+    }
+  };
+
+  const goBack = async () => {
+    if (!hasChanges || busyAction !== null) {
+      navigate();
+      return;
+    }
+    const ok = await onSaveSettings();
+    if (ok) navigate();
+  };
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const listenerPromise = App.addListener("backButton", () => { void goBack(); });
+    return () => { void listenerPromise.then((h) => h.remove()); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasChanges, busyAction]);
 
   const onSignOut = async () => {
     setErrorMsg(null);
