@@ -224,6 +224,19 @@ export function JourneyMapGL({
   // Discrete position for the React-drawn parts; updated only when its key changes.
   const [pos, setPos] = useState<JourneyPosition>(() => positionFromProgress(base, motion.get()));
 
+  // Which side of the group the photo pile goes, so it stays inside the map.
+  const placePileRef = useRef(() => {});
+  const vehicle = vehicleAt(day, pos);
+  useEffect(() => {
+    placePileRef.current = () => {
+      const map = mapRef.current;
+      if (!map || !markerEl || !vehicle) return;
+      const { x, y } = map.project(lngLat(vehicle));
+      markerEl.dataset.side = pileSide(x, y, map.getContainer().clientWidth);
+    };
+    placePileRef.current();
+  }, [markerEl, vehicle]);
+
   // Create the map once.
   useEffect(() => {
     const container = containerRef.current;
@@ -346,19 +359,6 @@ export function JourneyMapGL({
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [ready, day, legKey, legNow, legStop, legNext, base, motion]);
 
-  // Which side of the group the photo pile goes, so it stays inside the map.
-  const placePileRef = useRef(() => {});
-  const vehicle = vehicleAt(day, pos);
-  useEffect(() => {
-    placePileRef.current = () => {
-      const map = mapRef.current;
-      if (!map || !markerEl || !vehicle) return;
-      const { x, y } = map.project(lngLat(vehicle));
-      markerEl.dataset.side = pileSide(x, y, map.getContainer().clientWidth);
-    };
-    placePileRef.current();
-  }, [markerEl, vehicle]);
-
   // Transport badges halfway along the legs still ahead.
   const legEls = useMemo(
     () => (typeof document === "undefined" || !day ? [] : day.legs.map(() => document.createElement("div"))),
@@ -387,7 +387,9 @@ export function JourneyMapGL({
   const coverFraming = !pos.started && day?.key === "trip";
   const camera = cameraFor(day, pos, coverFraming);
   const cameraRef = useRef(camera);
-  cameraRef.current = camera;
+  useEffect(() => {
+    cameraRef.current = camera;
+  });
   const cameraKey = camera.key;
   useEffect(() => {
     const map = mapRef.current;

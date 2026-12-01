@@ -320,7 +320,9 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
   // nav-05: Escape closes the plan shown as an overlay, unless a sheet, dialog or menu on top
   // takes it first (they call preventDefault or are still in the DOM).
   const closePlanRouteRef = useRef(closePlanRoute);
-  closePlanRouteRef.current = closePlanRoute;
+  useEffect(() => {
+    closePlanRouteRef.current = closePlanRoute;
+  });
   useEffect(() => {
     if (!isOverlayPresentation) return;
     const onKey = (e: KeyboardEvent) => {
@@ -510,7 +512,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
       participantCount: participantIds.size,
       topCategories,
     };
-  }, [gastos, user?.id]);
+  }, [gastos, user]);
 
   const dayExpenseTotals = useMemo(() => {
     const totals = new Map<string, { total: number; currency: string }>();

@@ -75,7 +75,6 @@ function CalendarPageInner() {
   const [reloadNonce, setReloadNonce] = useState(0);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createDates, setCreateDates] = useState<CreatePlanDates | undefined>(undefined);
-  const [localPlans] = useState<FeedPlanItemDto[]>([]);
   const autoSyncTriggeredRef = useRef(false);
   const hasLoadedOnceRef = useRef(false);
 
@@ -266,11 +265,10 @@ function CalendarPageInner() {
     googleProviderToken,
     plans,
     session,
-    settings?.google_sync_enabled,
-    settings?.google_sync_export_plans,
+    settings,
     syncingGoogle,
     supabase,
-    user?.id,
+    user,
   ]);
 
 
@@ -303,9 +301,7 @@ function CalendarPageInner() {
   }, [authLoading, user?.id, reloadNonce, plans, onCalendar]);
   const inicioExtras = useMemo(() => new Map((inicio?.planes ?? []).map((e) => [e.plan_id, e])), [inicio]);
 
-  const mergedPlans = useMemo(() => {
-    return [...localPlans, ...plans];
-  }, [localPlans, plans]);
+  const mergedPlans = plans;
 
   const calMode: CalMode = (() => {
     const m = searchParams.get("modo");
