@@ -45,7 +45,7 @@ function toTicket(p: PlanTicket, dates: Map<string, string>, code?: TicketCode |
     seat: p.seat_label ?? undefined,
     title: p.title,
     venue: p.place_label ?? undefined,
-    flight: p.type === "flight" ? ticketFlightFromRow(p.flight_estado, p.flight_salida, p.flight_llegada, p.status) : undefined,
+    flight: p.type === "flight" ? ticketFlightFromRow(p.flight_estado, p.flight_salida, p.flight_llegada, p.status, p.flight_ejemplo) : undefined,
   };
 }
 

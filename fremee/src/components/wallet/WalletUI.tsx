@@ -292,7 +292,7 @@ export function TicketDetail({ t, now, isDesktop, sourceUrl, onBack, onOpenPlan,
   const body = (
     <div className="flex flex-col gap-3" style={{ width }}>
       <TicketBig t={t} width={width} now={now} />
-      {t.flight && (
+      {t.flight && !t.flight.example && (
         <a href="https://aerodatabox.com" target="_blank" rel="noopener noreferrer" className={`-mt-1 self-start rounded text-[11px] underline underline-offset-2 ${T2} ${FOCUS}`}>
           Datos del vuelo: AeroDataBox
         </a>

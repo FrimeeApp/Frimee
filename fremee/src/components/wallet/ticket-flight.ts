@@ -1,6 +1,7 @@
 /** Retraso o cancelación de un billete de vuelo, tal como los guarda flight_status. Sin React ni red. */
 
-export type TicketFlight = { estado: "retrasado" | "cancelado"; salida?: string; llegada?: string };
+/** `example`: dato de ejemplo (cuenta de invitado o plan de ejemplo), no de la API. */
+export type TicketFlight = { estado: "retrasado" | "cancelado"; salida?: string; llegada?: string; example?: boolean };
 
 /** Solo se enseña de los billetes próximos y cuando el vuelo va con retraso o se ha cancelado. */
 export function ticketFlightFromRow(
@@ -8,9 +9,10 @@ export function ticketFlightFromRow(
   salida: string | null | undefined,
   llegada: string | null | undefined,
   status: string,
+  example?: boolean | null,
 ): TicketFlight | undefined {
   if (status !== "upcoming" || (estado !== "retrasado" && estado !== "cancelado")) return undefined;
-  return { estado, salida: salida ?? undefined, llegada: llegada ?? undefined };
+  return { estado, salida: salida ?? undefined, llegada: llegada ?? undefined, ...(example ? { example: true } : {}) };
 }
 
 /**

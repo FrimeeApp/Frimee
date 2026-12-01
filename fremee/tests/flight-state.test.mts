@@ -12,7 +12,7 @@ function vuelo(p: Partial<FriendFlight> = {}): FriendFlight {
   return {
     id: "1", userId: "u", friendName: "Ana", flightNumber: "IB 6251", callsign: "IBE6251",
     from: { iata: "MAD", city: "Madrid", tz: "Europe/Madrid" }, to: { iata: "JFK", city: "Nueva York", tz: "America/New_York" },
-    depAt: ISO("10:00"), arrAt: ISO("18:00"), scheduledDepAt: ISO("10:00"), status: null, arrExact: true,
+    depAt: ISO("10:00"), arrAt: ISO("18:00"), scheduledDepAt: ISO("10:00"), status: null, arrExact: true, example: false,
     liveProgress: null, updatedAt: ISO("09:00"), ...p,
   };
 }
