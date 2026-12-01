@@ -448,6 +448,8 @@ export function AddSubplanSheet({
           duracion_viaje: null, distancia_viaje: null, ruta_polyline: null,
           orden: 0, estado: "ACTIVO",
           creado_por_user_id: "", created_at: new Date().toISOString(),
+          // Hasta que se recargue la lista, «todos» con la lista vacía se lee como «van todos».
+          participantes_modo: "todos", participantes: [],
         };
       }
       onSaved(saved, initialSubplan ?? undefined);
