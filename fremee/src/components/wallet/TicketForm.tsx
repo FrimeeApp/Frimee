@@ -20,6 +20,7 @@ import type { TicketType } from "@/services/api/endpoints/wallet.endpoint";
 import {
   EMPTY_DRAFT, type DraftKey, type PlanOption, type TicketDraft, type TicketFile, type UploadResult,
 } from "@/components/wallet/ticket-form-data";
+import { normalizeFlightNumber } from "@/lib/airlines";
 
 const LINE = "#9FB0A8";
 const ERR = INKS.rojo;
@@ -352,7 +353,7 @@ function Confirm({ title, body, confirm, danger, onConfirm, onCancel }: {
 /* ---------------- formulario ---------------- */
 
 const DETAIL_KEYS: [DraftKey, string, { mono?: boolean; wide?: boolean }?][] = [
-  ["from", "ORIGEN"], ["to", "DESTINO"], ["place", "LUGAR", { wide: true }], ["code", "LOCALIZADOR", { mono: true }], ["endTime", "HORA DE FIN"],
+  ["flightNumber", "Nº DE VUELO", { mono: true }], ["from", "ORIGEN"], ["to", "DESTINO"], ["place", "LUGAR", { wide: true }], ["code", "LOCALIZADOR", { mono: true }], ["endTime", "HORA DE FIN"],
   ["seat", "ASIENTO"], ["gate", "PUERTA"], ["terminal", "TERMINAL"], ["holder", "TITULAR", { wide: true }], ["notes", "NOTAS", { wide: true }],
 ];
 
@@ -391,7 +392,8 @@ export function TicketForm(p: Props) {
   };
 
   const dirty = JSON.stringify(d) !== JSON.stringify(start);
-  const errors = { title: tried && !d.title.trim(), date: tried && !d.date };
+  const badFlight = d.type === "flight" && !!d.flightNumber?.trim() && !normalizeFlightNumber(d.flightNumber);
+  const errors = { title: tried && !d.title.trim(), date: tried && !d.date, flight: tried && badFlight };
   const missing = [errors.title && "el título", errors.date && "la fecha"].filter(Boolean) as string[];
 
   /* ---- archivo ---- */
@@ -428,7 +430,7 @@ export function TicketForm(p: Props) {
       setD(next);
       setFromFile(filled);
       setFileSt({ s: "done", file: res.file });
-      if (["from", "to", "place", "code", "seat", "gate", "terminal", "holder", "endTime"].some((k) => filled.has(k as DraftKey))) setMoreOpen(true);
+      if (["flightNumber", "from", "to", "place", "code", "seat", "gate", "terminal", "holder", "endTime"].some((k) => filled.has(k as DraftKey))) setMoreOpen(true);
     } catch {
       if (ac.signal.aborted) { const prev = dRef.current.file; setFileSt(prev ? { s: "done", file: prev } : { s: "empty" }); return; }
       setFileSt({ s: "error", name: f.name, message: "No se pudo subir. Comprueba la conexión y vuelve a intentarlo." });
@@ -440,6 +442,7 @@ export function TicketForm(p: Props) {
     setTried(true);
     if (!d.title.trim()) return titleRef.current?.focus();
     if (!d.date) return dateRef.current?.querySelector("button")?.focus();
+    if (badFlight) return setMoreOpen(true);
     setSaving(true); setSaveError(false);
     try { await p.onSubmit({ ...d, title: d.title.trim() }); }
     catch { setSaveError(true); setSaving(false); }
@@ -516,21 +519,22 @@ export function TicketForm(p: Props) {
       {errors.date && <FieldError id={id("date-e")}>Elige la fecha</FieldError>}
     </div>
   );
-  const filledCount = DETAIL_KEYS.filter(([k]) => d[k]).length;
+  const detailKeys = DETAIL_KEYS.filter(([k]) => k !== "flightNumber" || d.type === "flight");
+  const filledCount = detailKeys.filter(([k]) => d[k]).length;
   const moreField = (
     <div>
       <button type="button" aria-expanded={moreOpen} aria-controls={id("more")} onClick={() => setMoreOpen((o) => !o)}
         className={`flex min-h-12 w-full items-center gap-2.5 border-t text-left ${FOCUS}`} style={{ borderColor: "#DCE3DE", color: BOOK.text }}>
         <span className="flex flex-1 flex-col">
           <span className="text-[15px] font-semibold">Más detalles</span>
-          <span className="text-[13px]" style={{ color: BOOK.label }}>Ruta, lugar, localizador, asiento, puerta, titular, notas{filledCount ? ` · ${filledCount} rellenos` : ""}</span>
+          <span className="text-[13px]" style={{ color: BOOK.label }}>{d.type === "flight" ? "Vuelo, ruta" : "Ruta"}, lugar, localizador, asiento, puerta, titular, notas{filledCount ? ` · ${filledCount} rellenos` : ""}</span>
         </span>
         <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
           className={`transition-transform duration-[160ms] motion-reduce:transition-none ${moreOpen ? "rotate-180" : ""}`}><path d="m6 9 6 6 6-6" /></svg>
       </button>
       {moreOpen && (
         <div id={id("more")} className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-3.5 pt-2">
-          {DETAIL_KEYS.map(([k, l, o]) => (
+          {detailKeys.map(([k, l, o]) => (
             <div key={k} className={o?.wide ? "col-span-2 md:col-span-3" : ""}>
               {k === "endTime" ? (
                 <>
@@ -541,8 +545,10 @@ export function TicketForm(p: Props) {
                 </>
               ) : (
                 <>
-                  <Label htmlFor={id(k)} fromFile={fromFile.has(k)}>{l}</Label>
-                  <LineInput id={id(k)} mono={o?.mono} value={String(d[k] ?? "")} onChange={(v) => set(k, v as never)} />
+                  <Label htmlFor={id(k)} error={k === "flightNumber" && errors.flight} fromFile={fromFile.has(k)}>{l}</Label>
+                  <LineInput id={id(k)} mono={o?.mono} value={String(d[k] ?? "")} onChange={(v) => set(k, v as never)}
+                    error={k === "flightNumber" && errors.flight} describedBy={k === "flightNumber" && errors.flight ? id("flight-e") : undefined} />
+                  {k === "flightNumber" && errors.flight && <FieldError id={id("flight-e")}>No parece un número de vuelo</FieldError>}
                 </>
               )}
             </div>

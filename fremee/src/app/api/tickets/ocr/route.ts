@@ -17,6 +17,7 @@ export type TicketOcrResult = {
   starts_at: string | null;       // ISO 8601
   ends_at: string | null;         // ISO 8601 o null
   booking_code: string | null;    // localizador / PNR / código de reserva
+  flight_number: string | null;   // «IB3157», solo en vuelos
   seat_label: string | null;      // asiento / sector
   gate_label: string | null;      // puerta
   terminal_label: string | null;  // terminal
@@ -104,6 +105,7 @@ Devuelve ÚNICAMENTE el JSON, sin texto adicional ni markdown, con esta estructu
   "starts_at": "YYYY-MM-DDTHH:MM:00" o null,
   "ends_at": "YYYY-MM-DDTHH:MM:00" o null,
   "booking_code": "localizador, PNR o código de reserva" o null,
+  "flight_number": "número de vuelo comercial (ej: IB3157), solo para vuelos" o null,
   "seat_label": "asiento, fila, sector o zona" o null,
   "gate_label": "puerta de embarque" o null,
   "terminal_label": "terminal" o null,
@@ -154,7 +156,7 @@ Si no puedes extraer algún campo con certeza, pon null. No inventes datos.`;
 
     let extracted: Omit<TicketOcrResult, "source_path"> = {
       type: null, title: null, from_label: null, to_label: null, place_label: null,
-      starts_at: null, ends_at: null, booking_code: null, seat_label: null,
+      starts_at: null, ends_at: null, booking_code: null, flight_number: null, seat_label: null,
       gate_label: null, terminal_label: null, passenger_name: null, has_qr: false,
     };
 
