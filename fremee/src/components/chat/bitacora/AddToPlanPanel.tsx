@@ -286,7 +286,7 @@ export function AddToPlanPanel({
           ) : (
             <span className="flex items-center gap-[8px]">
               {target && (
-                <span aria-hidden className="flex size-[34px] shrink-0 flex-col items-center justify-center gap-[2px] rounded-[8px] border border-app bg-[var(--surface)]">
+                <span aria-hidden className="date-tile flex size-[34px] shrink-0 flex-col items-center justify-center gap-[2px] rounded-[8px] border border-app bg-[var(--surface)]">
                   <span className="[font-family:var(--font-display-face)] text-[14px] leading-[14px] tabular-nums">{dayTile(target.inicio_at).day}</span>
                   <span className="text-[8px] font-[var(--fw-semibold)] uppercase leading-[8px] tracking-[.06em] text-muted">{dayTile(target.inicio_at).month}</span>
                 </span>

@@ -277,5 +277,11 @@
       font-size: 14px !important;
       line-height: 1.4;
     }
+
+    /* Except the month inside a date square (day over month): at 14px it spills out. */
+    .date-tile > span:last-child {
+      font-size: 10px !important;
+      line-height: 1 !important;
+    }
   }
 }

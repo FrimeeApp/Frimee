@@ -201,7 +201,7 @@ function ChatRow({
       className={`flex min-h-[68px] w-full items-center gap-3 px-[var(--space-4)] py-[10px] text-left transition-colors focus:outline-none focus-visible:bg-[var(--chat-surface)] ${selected ? "bg-[var(--chat-surface)]" : "hover:bg-[var(--chat-surface)]"}`}
     >
       {trip ? (
-        <span aria-hidden className={`flex size-[44px] shrink-0 flex-col items-center justify-center rounded-[8px] border leading-none ${onNow ? "border-[var(--chat-me-border)] bg-[var(--chat-me)]" : "border-app bg-[var(--surface)]"}`}>
+        <span aria-hidden className={`date-tile flex size-[44px] shrink-0 flex-col items-center justify-center rounded-[8px] border leading-none ${onNow ? "border-[var(--chat-me-border)] bg-[var(--chat-me)]" : "border-app bg-[var(--surface)]"}`}>
           <span className="[font-family:var(--font-display-face)] text-[21px] tabular-nums text-app">{trip.start.getDate()}</span>
           <span className="mt-[3px] text-[10px] font-[var(--fw-semibold)] uppercase tracking-[0.04em] text-muted">{trip.start.toLocaleDateString("es-ES", { month: "short" }).replace(".", "")}</span>
         </span>
