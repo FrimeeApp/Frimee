@@ -22,6 +22,7 @@ type Row = {
   flight_number: string | null; estado: FlightStatus | null;
   salida_estimada: string | null; salida_real: string | null;
   llegada_estimada: string | null; llegada_real: string | null; llegada_exacta: boolean | null;
+  salida_prevista: string | null; llegada_prevista: string | null;
 };
 
 /* ---------------- reloj ---------------- */
@@ -53,9 +54,10 @@ function toFlight(r: Row, prev?: FriendFlight): FriendFlight {
     callsign: flightCallsign(number ?? r.title),
     from: toAirport(r.from_label),
     to: toAirport(r.to_label),
-    depAt: r.salida_real ?? r.salida_estimada ?? r.starts_at,
-    arrAt: r.llegada_real ?? r.llegada_estimada ?? r.ends_at,
-    scheduledDepAt: r.starts_at,
+    depAt: r.salida_real ?? r.salida_estimada ?? r.salida_prevista ?? r.starts_at,
+    arrAt: r.llegada_real ?? r.llegada_estimada ?? r.llegada_prevista ?? r.ends_at,
+    // La hora oficial del vuelo, si se conoce; si no, la del billete.
+    scheduledDepAt: r.salida_prevista ?? r.starts_at,
     status: r.estado,
     arrExact: r.estado !== "aterrizado" || !!r.llegada_exacta,
     liveProgress: prev?.liveProgress ?? null,

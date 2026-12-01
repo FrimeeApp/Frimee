@@ -53,6 +53,13 @@ test("vista previa de la lista", () => {
   assert.equal(flightPreview(vuelo({ status: "cancelado" }), T("09:00")), "Vuelo cancelado · MAD → JFK");
 });
 
+test("sin confirmación, la llegada se da por estimada", () => {
+  for (const status of [null, "programado", "retrasado"] as const) {
+    assert.equal(flightPreview(vuelo({ status }), T("19:00")), "Llegada estimada a Nueva York");
+  }
+  assert.equal(flightPreview(vuelo({ status: "aterrizado" }), T("19:00")), "Ha aterrizado en Nueva York");
+});
+
 test("con enlace se enseña el vuelo que sigue vivo", () => {
   const siguiente = vuelo({ id: "2", depAt: ISO("20:00"), arrAt: ISO("22:00") });
   const cancelado = vuelo({ status: "cancelado" });

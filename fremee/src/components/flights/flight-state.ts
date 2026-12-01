@@ -81,7 +81,7 @@ export function flightPreview(f: FriendFlight, now: number): string {
   if (state === "delayed") return `Con retraso · sale ${hhmm(f.depAt, f.from.tz)} · ${route}`;
   if (state === "scheduled") return `Vuela pronto · sale ${hhmm(f.depAt, f.from.tz)} · ${route}`;
   if (state === "airborne") return `En el aire · llega ${hhmm(f.arrAt, f.to.tz)}${f.to.tz !== f.from.tz ? " h. local" : ""}`;
-  return `Ha aterrizado en ${f.to.city}`;
+  return f.status === "aterrizado" ? `Ha aterrizado en ${f.to.city}` : `Llegada estimada a ${f.to.city}`;
 }
 
 /** Para el aria-label de la fila: «Ana, en el aire · llega 11:40». */

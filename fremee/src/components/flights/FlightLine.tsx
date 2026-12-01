@@ -153,6 +153,11 @@ function copyFor(f: FriendFlight, state: FlightState, now: number, live: boolean
           ? `Quedan ${duration(new Date(f.arrAt).getTime() - now)} · llega ${hhmm(f.arrAt, f.to.tz)}${local}`
           : `Estimado · llega sobre las ${hhmm(f.arrAt, f.to.tz)}` };
     case "landed":
+      // Sin confirmación no se afirma que haya aterrizado.
+      if (f.status !== "aterrizado") {
+        return { Icon: PlaneLanding, mute: true, title: <>{f.friendName} debería estar en {f.to.city}</>,
+          sub: `Estimado · llegaba sobre las ${hhmm(f.arrAt, f.to.tz)}${local}` };
+      }
       return { Icon: PlaneLanding, title: <>{f.friendName} ya está en {f.to.city}</>,
         sub: f.arrExact ? `Aterrizó a las ${hhmm(f.arrAt, f.to.tz)}${local}` : `${f.from.iata} → ${f.to.iata}` };
   }
