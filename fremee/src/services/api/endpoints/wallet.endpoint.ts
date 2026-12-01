@@ -27,6 +27,8 @@ export type PlanTicket = {
   flight_estado: string | null;
   flight_salida: string | null;
   flight_llegada: string | null;
+  /** true: el retraso es de ejemplo (plan de ejemplo), no de la API. */
+  flight_ejemplo: boolean | null;
   seat_label: string | null;
   gate_label: string | null;
   terminal_label: string | null;
@@ -46,7 +48,7 @@ export type PlanTicket = {
 
 export type CreateTicketInput = Omit<PlanTicket,
   "id" | "user_id" | "plan_titulo" | "shared_by_user_id" | "shared_by_nombre" | "created_at" | "updated_at"
-  | "flight_estado" | "flight_salida" | "flight_llegada"
+  | "flight_estado" | "flight_salida" | "flight_llegada" | "flight_ejemplo"
 >;
 
 export type UpdateTicketInput = Partial<CreateTicketInput>;

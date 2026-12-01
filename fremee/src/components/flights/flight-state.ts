@@ -30,6 +30,8 @@ export type FriendFlight = {
   status: FlightStatus | null;
   /** false = ha aterrizado, pero no se sabe a qué hora. */
   arrExact: boolean;
+  /** Vuelo de ejemplo (cuenta de invitado): no viene de la API. */
+  example: boolean;
   /** 0..1 según la posición real del avión. null si no se encuentra. */
   liveProgress: number | null;
   updatedAt: string; // ISO

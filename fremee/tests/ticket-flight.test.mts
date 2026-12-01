@@ -15,6 +15,12 @@ test("solo retrasado y cancelado, de billetes próximos", () => {
   assert.equal(ticketFlightFromRow("retrasado", T("19:30"), null, "used"), undefined);
 });
 
+test("un vuelo de ejemplo se marca, para no citar a la API", () => {
+  assert.deepEqual(ticketFlightFromRow("retrasado", T("19:30"), null, "upcoming", true), { estado: "retrasado", salida: T("19:30"), llegada: undefined, example: true });
+  assert.equal(ticketFlightFromRow("retrasado", T("19:30"), null, "upcoming", false)?.example, undefined);
+  assert.equal(ticketFlightFromRow("retrasado", T("19:30"), null, "upcoming")?.example, undefined);
+});
+
 test("retrasado: la hora nueva y la de antes", () => {
   const info = ticketFlightInfo({ estado: "retrasado", salida: T("19:30") }, T("18:55"), hhmm);
   assert.deepEqual(info, { chip: "Retrasado", startsAt: T("19:30"), before: "antes 18:55", aria: "retrasado, sale a las 19:30" });

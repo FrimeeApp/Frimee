@@ -244,7 +244,7 @@ function FlightBody({ flight: f, p, live, now, active = true, aligned = false }:
         </div>
       )}
       <WatchRow flight={f} />
-      {f.status && <Attribution />}
+      {f.status && !f.example && <Attribution />}
     </div>
   );
 }
@@ -377,7 +377,7 @@ export function FlightCard({ flight }: { flight: FriendFlight }) {
       </div>
       {state === "airborne"
         ? <FlightBody flight={flight} p={p} live={live} now={now} />
-        : <div className="px-4 pb-3">{state === "delayed" && <WatchRow flight={flight} />}{flight.status && <Attribution />}</div>}
+        : <div className="px-4 pb-3">{state === "delayed" && <WatchRow flight={flight} />}{flight.status && !flight.example && <Attribution />}</div>}
     </section>
   );
 }

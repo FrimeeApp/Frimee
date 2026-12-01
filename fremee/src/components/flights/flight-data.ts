@@ -23,6 +23,7 @@ type Row = {
   salida_estimada: string | null; salida_real: string | null;
   llegada_estimada: string | null; llegada_real: string | null; llegada_exacta: boolean | null;
   salida_prevista: string | null; llegada_prevista: string | null;
+  ejemplo: boolean | null;
 };
 
 /* ---------------- reloj ---------------- */
@@ -60,6 +61,7 @@ function toFlight(r: Row, prev?: FriendFlight): FriendFlight {
     scheduledDepAt: r.salida_prevista ?? r.starts_at,
     status: r.estado,
     arrExact: r.estado !== "aterrizado" || !!r.llegada_exacta,
+    example: !!r.ejemplo,
     liveProgress: prev?.liveProgress ?? null,
     updatedAt: prev?.updatedAt ?? new Date().toISOString(),
   };
