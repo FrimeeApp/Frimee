@@ -86,6 +86,22 @@ function OpenLink({ plan, onOpen, className = "", children }: { plan: FeedPlanIt
   );
 }
 
+/** The whole cover opens the plan. Pointer only: the title is already the link for keyboards. */
+function CoverLink({ plan, onOpen }: { plan: FeedPlanItemDto; onOpen: OpenPlan }) {
+  return (
+    <a
+      href={`/plans/${plan.id}`}
+      tabIndex={-1}
+      aria-hidden
+      onClick={(e) => {
+        e.preventDefault();
+        onOpen(plan.id);
+      }}
+      className="absolute inset-0 z-[1]"
+    />
+  );
+}
+
 function ChatButton({ planId, unread, onOpen }: { planId: number; unread: number; onOpen: OpenPlan }) {
   return (
     <button
@@ -307,10 +323,11 @@ export function NowBlock({ plan, extra, pinned, onTogglePin, onOpen, userId, des
   return (
     <article aria-label={`En curso: ${plan.title}, ${label.toLowerCase()}`} className={`${CARD} ${desktop ? "flex min-h-[300px]" : ""}`}>
       <PlanCover plan={plan} className={desktop ? "min-h-[300px] w-[340px] shrink-0" : "h-[156px]"}>
-        <div className="absolute left-3 top-3">
+        <CoverLink plan={plan} onOpen={onOpen} />
+        <div className="pointer-events-none absolute left-3 top-3 z-[2]">
           <Pill>{label}</Pill>
         </div>
-        <div className="absolute right-2 top-2">
+        <div className="absolute right-2 top-2 z-[2]">
           <PinButton pinned={pinned} onToggle={onTogglePin} onPhoto />
         </div>
       </PlanCover>
@@ -396,8 +413,9 @@ export function HeroBlock({ plan, extra, pinned, onTogglePin, onOpen, userId, de
         veil={!desktop}
         className={desktop ? "w-[400px] shrink-0" : "h-[208px]"}
       >
+        <CoverLink plan={plan} onOpen={onOpen} />
         {!finished && (
-          <div className="absolute right-2 top-2">
+          <div className="absolute right-2 top-2 z-[2]">
             <PinButton pinned={pinned} onToggle={onTogglePin} onPhoto />
           </div>
         )}

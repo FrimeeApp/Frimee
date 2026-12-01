@@ -6,6 +6,7 @@ import type { SubplanRow } from "@/services/api/endpoints/subplanes.endpoint";
 import { TIPOS_TRANSPORTE } from "@/services/api/endpoints/subplanes.endpoint";
 import { loadGoogleMapsScript } from "@/lib/googleMaps";
 import { decodePolyline } from "@/lib/polyline";
+import { zonaConMasPlanes } from "@/lib/map-focus";
 import { createBrowserSupabaseClient } from "@/services/supabase/client";
 import { buildInternalApiUrl } from "@/config/external";
 import { formatCompactRouteDistance, formatCompactRouteDuration } from "@/lib/route-formatters";
@@ -614,7 +615,30 @@ export default function DayRouteMap({
       await Promise.all(missing);
       if (gen !== renderGenRef.current) return;
 
-      map.fitBounds(bounds, 48);
+      // On a day with a flight or a ferry the whole route squashes the activities together:
+      // open on the zone with most plans (zooming out still shows the rest).
+      const hasLongTrip = points.some((point) => point.isDestination);
+      const focus = hasLongTrip
+        ? zonaConMasPlanes(
+            coords.flatMap((coord, i) =>
+              coord
+                ? [{ ...coord, esPlan: !TIPOS_TRANSPORTE.includes(daySubplanes[points[i].subplanIdx]?.tipo) }]
+                : [],
+            ),
+          )
+        : null;
+      if (focus) {
+        const zone = new google.maps.LatLngBounds();
+        focus.forEach((point) => zone.extend({ lat: point.lat, lng: point.lng }));
+        if (zone.getNorthEast().equals(zone.getSouthWest())) {
+          map.setCenter(zone.getCenter());
+          map.setZoom(13);
+        } else {
+          map.fitBounds(zone, 48);
+        }
+      } else {
+        map.fitBounds(bounds, 48);
+      }
       if (!alreadyRendered) {
         await waitForTiles(map);
         await holdFirstLoader(startedAt);
