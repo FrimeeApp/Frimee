@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { followUser, unfollowUser } from "@/services/api/endpoints/users.endpoint";
 import { insertNotificacion } from "@/services/api/repositories/notifications.repository";
 
@@ -11,9 +11,12 @@ export function useFollow(
   const [following, setFollowing] = useState(initialFollowing);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
+  // Si cambia el valor de partida (llega de fuera), se ajusta al pintar y no en un efecto.
+  const [prevInitial, setPrevInitial] = useState(initialFollowing);
+  if (prevInitial !== initialFollowing) {
+    setPrevInitial(initialFollowing);
     setFollowing(initialFollowing);
-  }, [initialFollowing]);
+  }
   const [showUnfollowDialog, setShowUnfollowDialog] = useState(false);
 
   const handleFollow = async () => {

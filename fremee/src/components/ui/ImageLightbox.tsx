@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 
@@ -31,7 +31,8 @@ const MAX_ZOOM = 4;
  */
 export function ImageLightbox({ url, imageUrls, onClose, caption, isVideo, alt, totalCount, onIndexChange, aside }: ImageLightboxProps) {
   const [current, setCurrent] = useState(url);
-  const [mounted, setMounted] = useState(false);
+  // Solo en el navegador: el visor va en un portal sobre <body>.
+  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const thumbsRef = useRef<HTMLDivElement>(null);
@@ -52,13 +53,15 @@ export function ImageLightbox({ url, imageUrls, onClose, caption, isVideo, alt, 
   const hasNext = idx < loaded - 1;
   const video = Boolean(isVideo?.(current));
 
-  useEffect(() => { setCurrent(url); }, [url]);
-  useEffect(() => { setZoom({ scale: 1, x: 0, y: 0 }); setDragY(0); }, [current]);
+  // Se ajustan al pintar (no en un efecto): otra foto de entrada, y zoom y arrastre a cero al cambiar de foto.
+  const [prevUrl, setPrevUrl] = useState(url);
+  if (prevUrl !== url) { setPrevUrl(url); setCurrent(url); }
+  const [prevCurrent, setPrevCurrent] = useState(current);
+  if (prevCurrent !== current) { setPrevCurrent(current); setZoom({ scale: 1, x: 0, y: 0 }); setDragY(0); }
 
   // On <body>, the page behind does not scroll, and the focus goes back where it was on closing
   // (the thumbnail it was opened from).
   useEffect(() => {
-    setMounted(true);
     const before = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";

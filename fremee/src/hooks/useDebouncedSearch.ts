@@ -12,27 +12,21 @@ export function useDebouncedSearch<T>(
   searchFn: (q: string) => Promise<T[]>,
   { delay = 250, minLength = 2, enabled = true }: { delay?: number; minLength?: number; enabled?: boolean } = {}
 ) {
-  const [results, setResults] = useState<T[]>([]);
-  const [loading, setLoading] = useState(false);
+  const trimmed = query.trim();
+  const active = enabled && trimmed.length >= minLength;
+  // Resultados junto a la consulta a la que responden: «cargando» = la consulta actual aún no tiene respuesta.
+  const [answer, setAnswer] = useState<{ q: string; results: T[] }>({ q: "", results: [] });
 
   useEffect(() => {
-    if (!enabled || query.trim().length < minLength) {
-      setResults([]);
-      setLoading(false);
-      return;
-    }
+    if (!active) return;
 
     let cancelled = false;
-    setLoading(true);
-
     const timeoutId = window.setTimeout(async () => {
       try {
-        const data = await searchFn(query.trim());
-        if (!cancelled) setResults(data);
+        const data = await searchFn(trimmed);
+        if (!cancelled) setAnswer({ q: trimmed, results: data });
       } catch {
-        if (!cancelled) setResults([]);
-      } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setAnswer({ q: trimmed, results: [] });
       }
     }, delay);
 
@@ -40,7 +34,9 @@ export function useDebouncedSearch<T>(
       cancelled = true;
       window.clearTimeout(timeoutId);
     };
-  }, [query, searchFn, delay, minLength, enabled]);
+  }, [active, trimmed, searchFn, delay]);
 
+  const results = active ? answer.results : [];
+  const loading = active && answer.q !== trimmed;
   return { results, loading };
 }
