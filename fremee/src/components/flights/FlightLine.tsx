@@ -13,6 +13,8 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, ChevronUp, Clock, Info, Plane, PlaneLanding, PlaneTakeoff, X } from "lucide-react";
 import { PLANE_PATH } from "@/components/flights/plane-path";
+import { Switch } from "@/components/ui/Switch";
+import { useFlightWatch } from "@/components/flights/watch";
 import {
   duration, flightProgress, flightStateAt, hhmm, useNow,
   type FlightState, type FriendFlight,
@@ -188,6 +190,18 @@ function Attribution() {
   );
 }
 
+/* ---------------- avisarme de sus vuelos ---------------- */
+
+function WatchRow({ flight }: { flight: FriendFlight }) {
+  const { active, ready, toggle } = useFlightWatch(flight.userId);
+  return (
+    <div className="mt-2 flex items-center justify-between gap-3 border-t border-[var(--fl-bd)] pt-1">
+      <span className="text-[14px] text-[var(--fl-tx)]">Avisarme de sus vuelos</span>
+      <Switch checked={active} onChange={toggle} disabled={!ready} label={`Avisarme de los vuelos de ${flight.friendName}`} />
+    </div>
+  );
+}
+
 /* ---------------- cuerpo desplegado ---------------- */
 
 function FlightBody({ flight: f, p, live, now, active = true, aligned = false }: {
@@ -229,6 +243,7 @@ function FlightBody({ flight: f, p, live, now, active = true, aligned = false }:
           <span className="text-[12px] text-[var(--fl-tx2)]">{ago(f.updatedAt, now)}</span>
         </div>
       )}
+      <WatchRow flight={f} />
       {f.status && <Attribution />}
     </div>
   );
@@ -256,11 +271,11 @@ function IconBubble({ Icon, mute }: { Icon: typeof Plane; mute?: boolean }) {
 }
 
 
-export function FlightLine({ flight, chatId }: {  flight: FriendFlight;  /** Para recordar si estaba desplegada en este chat hasta que aterrice. */  chatId: string;}) {
+export function FlightLine({ flight, chatId, initialOpen = false }: {  flight: FriendFlight;  /** Abre la línea al montarse (aviso de vuelo). */  initialOpen?: boolean;  /** Para recordar si estaba desplegada en este chat hasta que aterrice. */  chatId: string;}) {
   const now = useNow();
   const reduced = useReducedMotion();
   const bodyId = useId();
-  const [open, setOpen] = useState(() => readFlag(openKey(chatId, flight.id)));
+  const [open, setOpen] = useState(() => initialOpen || readFlag(openKey(chatId, flight.id)));
   const [dismissed, setDismissed] = useState(() => readFlag(dismissKey(flight.id)));
 
   const state = flightStateAt(flight, now);
@@ -313,6 +328,7 @@ export function FlightLine({ flight, chatId }: {  flight: FriendFlight;  /** Par
         ) : (
           <div className="relative">{head}</div>
         )}
+        {(state === "scheduled" || state === "delayed") && <div className="pb-2 pl-[56px] pr-4"><WatchRow flight={flight} /></div>}
 
         {/* Desplegar con grid 0fr → 1fr: anima la altura sin medirla. Siempre montado para que también se anime al plegar. */}
         {canExpand && (
@@ -361,7 +377,7 @@ export function FlightCard({ flight }: { flight: FriendFlight }) {
       </div>
       {state === "airborne"
         ? <FlightBody flight={flight} p={p} live={live} now={now} />
-        : flight.status && <div className="pb-3 pl-[60px] pr-4"><Attribution /></div>}
+        : <div className="px-4 pb-3">{state === "delayed" && <WatchRow flight={flight} />}{flight.status && <Attribution />}</div>}
     </section>
   );
 }

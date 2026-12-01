@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import AppSidebar from "@/components/common/AppSidebar";
 import { TicketForm } from "@/components/wallet/TicketForm";
 import {
@@ -70,13 +70,23 @@ function useIsDesktop() {
 }
 
 export default function WalletPage() {
+  // useSearchParams necesita un Suspense: el aviso de un vuelo llega con /wallet?billete=<id>.
+  return (
+    <Suspense fallback={null}>
+      <WalletPageContent />
+    </Suspense>
+  );
+}
+
+function WalletPageContent() {
   const router = useRouter();
+  const billeteParam = useSearchParams().get("billete");
   const isDesktop = useIsDesktop();
   const now = useMemo(() => new Date(), []);
   const [raw, setRaw] = useState<PlanTicket[]>([]);
   const [state, setState] = useState<"loading" | "error" | "ok">("loading");
-  const [tab, setTab] = useState<"proximos" | "usados">("proximos");
-  const [picked, setSelected] = useState<string | null>(null);
+  const [tabSel, setTab] = useState<"proximos" | "usados" | null>(null);
+  const [pickedSel, setSelected] = useState<string | null>(null);
   const [form, setForm] = useState<{ mode: "add"; defaultPlanId: number | null } | { mode: "edit"; id: string; initial: TicketDraft } | null>(null);
   const [formPlans, setFormPlans] = useState<PlanOption[]>([]);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -106,6 +116,10 @@ export default function WalletPage() {
   const tickets = useMemo(() => raw.map((p) => toTicket(p, dates, codes[p.id])), [raw, dates, codes]);
   const upcoming = useMemo(() => tickets.filter((t) => t.status === "listo").sort((a, b) => a.startsAt.localeCompare(b.startsAt)), [tickets]);
   const used = useMemo(() => tickets.filter((t) => t.status === "usado").sort((a, b) => b.startsAt.localeCompare(a.startsAt)), [tickets]);
+  // El billete del aviso se abre solo (y en su pestaña) hasta que la persona elija otro.
+  const paramTicket = billeteParam ? tickets.find((t) => t.id === billeteParam) : undefined;
+  const tab = tabSel ?? (paramTicket?.status === "usado" ? "usados" : "proximos");
+  const picked = pickedSel ?? paramTicket?.id ?? null;
   const list = tab === "proximos" ? upcoming : used;
 
   const groups = useMemo(() => {

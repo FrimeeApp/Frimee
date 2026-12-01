@@ -10,6 +10,7 @@ export type NotificationPreferences = {
     trip_starting_24h: boolean;
     trip_starting_1h: boolean;
     trip_completed: boolean;
+    flight_alerts: boolean;
   };
   gastos: {
     enabled: boolean;
@@ -63,6 +64,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
     trip_starting_24h: true,
     trip_starting_1h: true,
     trip_completed: false,
+    flight_alerts: true,
   },
   gastos: {
     enabled: true,

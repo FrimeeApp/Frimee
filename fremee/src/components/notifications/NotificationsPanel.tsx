@@ -19,6 +19,7 @@ import {
 import { responderSolicitudEndpoint } from "@/services/api/endpoints/chat.endpoint";
 import { createRealtimeTopic } from "@/lib/realtime";
 import { formatMoney } from "@/lib/formatters";
+import { flightNotificationLabel, flightNotificationPath, type FlightNoticeMeta } from "@/components/flights/flight-links";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -97,6 +98,17 @@ function pollDrawMeta(entityId: string | null): { href: string | null; label: st
   } catch {
     return { href: null, label: "lanzó un sorteo." };
   }
+}
+
+/** vuelo_*: entity_id = {origen, destino, ciudad, hora_salida, hora_llegada, chat_id | ticket_id}. */
+function vueloMeta(tipo: string, entityId: string | null): { href: string | null; label: string } {
+  let meta: FlightNoticeMeta = {};
+  try {
+    meta = JSON.parse(entityId ?? "") as FlightNoticeMeta;
+  } catch {
+    /* sin datos: el texto sale sin horas */
+  }
+  return { href: flightNotificationPath(tipo, meta), label: flightNotificationLabel(tipo, meta) ?? "" };
 }
 
 /** pago_marcado / pago_confirmado / pago_rechazado: entity_id = {plan_id, plan_titulo, importe, pago_id}. */
@@ -217,7 +229,8 @@ export function NotifItem({
   const isPlanInvite = n.tipo === "plan_invite" && n.entity_id;
   const added = n.tipo === "plan_added" || n.tipo === "plan_join_request" ? planChatMeta(n.tipo, n.entity_id) : null;
   const isJoinRequest = n.tipo === "plan_join_request" && Boolean(added?.planId && added.userId);
-  const pollReopen = n.tipo === "sello_nuevo" ? { href: `/passport/new-stamp?plan=${n.entity_id}`, label: "" } : n.tipo === "poll_reopen" ? pollReopenMeta(n.entity_id) : n.tipo === "poll_draw" ? pollDrawMeta(n.entity_id) : n.tipo.startsWith("pago_") ? pagoMeta(n.tipo, n.entity_id) : null;
+  const pollReopen = n.tipo === "sello_nuevo" ? { href: `/passport/new-stamp?plan=${n.entity_id}`, label: "" } : n.tipo === "poll_reopen" ? pollReopenMeta(n.entity_id) : n.tipo === "poll_draw" ? pollDrawMeta(n.entity_id) : n.tipo.startsWith("pago_") ? pagoMeta(n.tipo, n.entity_id) : n.tipo.startsWith("vuelo_") ? vueloMeta(n.tipo, n.entity_id) : null;
+  const comoFrimee = n.tipo === "recordatorio_deuda" || n.tipo === "sello_nuevo" || n.tipo.startsWith("vuelo_propio_");
   const router = useRouter();
   const [joinError, setJoinError] = useState(false);
   const handleJoinRequest = async (accept: boolean) => {
@@ -275,7 +288,7 @@ export function NotifItem({
       }`}
     >
       <div className="relative shrink-0">
-        {n.tipo === "recordatorio_deuda" || n.tipo === "sello_nuevo"
+        {comoFrimee
           ? <div className="size-10 rounded-full border border-app bg-[var(--primary)]/15 flex items-center justify-center text-body-sm font-[var(--fw-semibold)] text-[var(--primary)] shrink-0">F</div>
           : <Avatar src={n.actor_foto} name={n.actor_nombre} />
         }
@@ -287,11 +300,11 @@ export function NotifItem({
         <div className="flex min-w-0 items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-body-sm leading-snug">
-              {n.tipo === "recordatorio_deuda" || n.tipo === "sello_nuevo" ? (
+              {comoFrimee ? (
                 <>
                   <span className="font-[var(--fw-semibold)] text-[var(--primary)]">Frimee</span>
                   {" "}
-                  <span className="text-muted">{n.tipo === "sello_nuevo" ? "Tu último viaje ya tiene sello en el pasaporte." : recordatorioDeudaLabel(n.entity_id)}</span>
+                  <span className="text-muted">{n.tipo.startsWith("vuelo_propio_") ? pollReopen?.label : n.tipo === "sello_nuevo" ? "Tu último viaje ya tiene sello en el pasaporte." : recordatorioDeudaLabel(n.entity_id)}</span>
                 </>
               ) : (
                 <>
@@ -322,7 +335,7 @@ export function NotifItem({
               onClick={() => (onNavigate ? onNavigate(pollReopen.href!) : router.push(pollReopen.href!))}
               className="shrink-0 rounded-full bg-[var(--primary)] px-3 py-1 text-[14px] font-[var(--fw-semibold)] text-[var(--contrast)] transition-opacity hover:opacity-80"
             >
-              {n.tipo === "poll_draw" || n.tipo === "sello_nuevo" || n.tipo.startsWith("pago_") ? "Ver" : "Votar"}
+              {n.tipo === "poll_draw" || n.tipo === "sello_nuevo" || n.tipo.startsWith("pago_") || n.tipo.startsWith("vuelo_") ? "Ver" : "Votar"}
             </button>
           )}
           {isJoinRequest && (

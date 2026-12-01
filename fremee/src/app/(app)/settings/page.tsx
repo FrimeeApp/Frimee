@@ -10,6 +10,7 @@ import {
   Mail, MessageSquare, LogOut, Trash2, KeyRound, Eye, EyeOff, ChevronLeft, MapPin, Plane,
 } from "lucide-react";
 import { NotificationSettingsSection } from "@/components/notifications/NotificationSettingsSection";
+import { FlightWatchList } from "@/components/flights/FlightWatchList";
 import { fetchFlightVisibility, saveFlightVisibility, type FlightVisibility } from "@/services/api/endpoints/vuelos.endpoint";
 import { BirthDatePicker } from "@/components/ui/BirthDatePicker";
 import CiudadBaseField from "@/components/profile/passport/CiudadBaseField";
@@ -725,6 +726,7 @@ export default function SettingsPage() {
                   />
                 }
               />
+              <FlightWatchList />
             </SettingsSection>
 
             {GOOGLE_CALENDAR_ENABLED && (

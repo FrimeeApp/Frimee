@@ -18,7 +18,8 @@
     "test:agrupado": "node tests/album-grouping.test.mts",
     "test:mapa": "node tests/map-focus.test.mts",
     "test:vuelo-numero": "node tests/flight-number.test.mts",
-    "test:vuelo-estado": "node tests/flight-state.test.mts"
+    "test:vuelo-estado": "node tests/flight-state.test.mts",
+    "test:vuelo-enlaces": "node tests/flight-links.test.mts"
   },
   "dependencies": {
     "@capacitor-community/screen-brightness": "^8.0.0",
