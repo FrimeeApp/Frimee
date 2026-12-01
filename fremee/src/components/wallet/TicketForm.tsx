@@ -547,6 +547,7 @@ export function TicketForm(p: Props) {
                 <>
                   <Label htmlFor={id(k)} error={k === "flightNumber" && errors.flight} fromFile={fromFile.has(k)}>{l}</Label>
                   <LineInput id={id(k)} mono={o?.mono} value={String(d[k] ?? "")} onChange={(v) => set(k, v as never)}
+                    placeholder={d.type === "flight" && k === "from" ? "Código, ej.: MAD" : d.type === "flight" && k === "to" ? "Código, ej.: BCN" : undefined}
                     error={k === "flightNumber" && errors.flight} describedBy={k === "flightNumber" && errors.flight ? id("flight-e") : undefined} />
                   {k === "flightNumber" && errors.flight && <FieldError id={id("flight-e")}>No parece un número de vuelo</FieldError>}
                 </>
