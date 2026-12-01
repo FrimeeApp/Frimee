@@ -24,6 +24,8 @@ const KIND_OF: Record<TicketType, TicketKind> = {
   flight: "vuelo", train: "tren", ferry: "barco", concert: "entrada", match: "entrada", hotel: "reserva", other: "otro",
 };
 
+import { ticketFlightFromRow } from "@/components/wallet/ticket-flight";
+
 function toTicket(p: PlanTicket, dates: Map<string, string>, code?: TicketCode | null): Ticket {
   const kind = KIND_OF[p.type];
   return {
@@ -43,6 +45,7 @@ function toTicket(p: PlanTicket, dates: Map<string, string>, code?: TicketCode |
     seat: p.seat_label ?? undefined,
     title: p.title,
     venue: p.place_label ?? undefined,
+    flight: p.type === "flight" ? ticketFlightFromRow(p.flight_estado, p.flight_salida, p.flight_llegada, p.status) : undefined,
   };
 }
 

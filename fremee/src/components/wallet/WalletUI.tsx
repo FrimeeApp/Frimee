@@ -14,6 +14,7 @@ import {
   Plane, Plus, QrCode, RefreshCw, Ship, Ticket as TicketIcon, Train, Trash2, Pencil, Upload,
 } from "lucide-react";
 import { BOOK, PaperGuilloche } from "@/components/profile/passport/Libreta";
+import { ticketFlightInfo, type TicketFlight } from "@/components/wallet/ticket-flight";
 
 export const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]";
 export const SERIF = "[font-family:var(--font-display-face)] font-normal";
@@ -41,6 +42,8 @@ export type Ticket = {
   hasSource?: boolean;
   from?: string; to?: string; fromCity?: string; toCity?: string; gate?: string; seat?: string;
   title?: string; venue?: string; qty?: number;
+  /** Retraso o cancelación del vuelo, si lo hay. Las horas del billete no cambian. */
+  flight?: TicketFlight;
 };
 
 const KIND: Record<TicketKind, { label: string; ink: string; Icon: typeof Plane; transport: boolean }> = {
@@ -76,7 +79,8 @@ const when = (iso: string, now: Date) => {
 const ariaFor = (t: Ticket, now: Date) => {
   const k = KIND[t.kind];
   const what = k.transport ? `${k.label.toLowerCase()} ${t.fromCity ?? t.from ?? ""} a ${t.toCity ?? t.to ?? ""}` : `${k.label.toLowerCase()}: ${t.title ?? ""}`;
-  return `${what[0].toUpperCase()}${what.slice(1)}, ${when(t.startsAt, now)}${t.status === "usado" ? ", usado" : ""}`;
+  const info = ticketFlightInfo(t.flight, t.startsAt, fmtTime);
+  return `${what[0].toUpperCase()}${what.slice(1)}, ${when(info?.startsAt ?? t.startsAt, now)}${info ? `, ${info.aria}` : ""}${t.status === "usado" ? ", usado" : ""}`;
 };
 
 /* ---------------- piezas de papel ---------------- */
@@ -100,13 +104,22 @@ function UsedStamp({ width = 110 }: { width?: number }) {
   );
 }
 
-function Field({ label, value, mono }: { label: string; value?: string; mono?: boolean }) {
+function Field({ label, value, mono, note }: { label: string; value?: string; mono?: boolean; note?: string | null }) {
   if (!value) return null;
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <span className="text-[11px] font-semibold tracking-[0.06em]" style={{ color: BOOK.label }}>{label}</span>
       <span className={`truncate text-[15px] tabular-nums ${mono ? "font-mono font-medium" : "font-semibold"}`} style={{ color: BOOK.text }} title={value}>{value}</span>
+      {note && <span className="truncate text-[12px] tabular-nums" style={{ color: BOOK.label }}>{note}</span>}
     </div>
+  );
+}
+
+/** «Retrasado» / «Cancelado» sobre el billete. */
+function FlightChip({ text }: { text: string }) {
+  const cancelled = text === "Cancelado";
+  return (
+    <span className="inline-flex h-[26px] items-center rounded-full px-2.5 text-xs font-semibold text-white" style={{ background: cancelled ? INKS.rojo : "#8A5B12" }}>{text}</span>
   );
 }
 
@@ -129,6 +142,7 @@ export function TicketBig({ t, width, now = new Date(), onShowQr }: { t: Ticket;
   const h = 236;
   const rel = t.status === "listo" ? relLabel(t.startsAt, now) : null;
   const hasCode = !!(t.qr || t.hasSourceCode);
+  const flight = ticketFlightInfo(t.flight, t.startsAt, fmtTime);
   const big = `${wide ? "text-[44px]" : "text-[36px]"} truncate font-bold leading-none tracking-[0.02em]`;
   return (
     <article aria-label={ariaFor(t, now)} className="relative overflow-hidden rounded-[10px]"
@@ -138,6 +152,7 @@ export function TicketBig({ t, width, now = new Date(), onShowQr }: { t: Ticket;
         <div className="flex items-center gap-2">
           <KindChip kind={t.kind} />
           <span className="flex-1" />
+          {flight && <FlightChip text={flight.chip} />}
           {rel && <span className="inline-flex h-[26px] items-center rounded-full px-2.5 text-xs font-semibold text-white" style={{ background: BOOK.ribbon }}>{rel}</span>}
         </div>
         {k.transport ? (
@@ -158,7 +173,7 @@ export function TicketBig({ t, width, now = new Date(), onShowQr }: { t: Ticket;
               </div>
             </div>
             <div className="mt-4 grid grid-cols-3 gap-2.5">
-              <Field label="SALIDA" value={when(t.startsAt, now)} />
+              <Field label="SALIDA" value={when(flight?.startsAt ?? t.startsAt, now)} note={flight?.before} />
               <Field label="PUERTA · ASIENTO" value={[t.gate, t.seat].filter(Boolean).join(" · ") || undefined} />
               <Field label={wide ? "LOCALIZADOR" : "LOCALIZ."} value={t.code} mono />
             </div>
@@ -202,8 +217,9 @@ export function TicketRow({ t, selected, now = new Date(), onSelect }: { t: Tick
   const stub = 92;
   const cap = k.label[0] + k.label.slice(1).toLowerCase();
   const title = k.transport ? `${t.from ?? "—"} → ${t.to ?? "—"}` : t.title;
+  const flight = ticketFlightInfo(t.flight, t.startsAt, fmtTime);
   const meta = k.transport
-    ? [cap, t.gate && `puerta ${t.gate}`, t.seat && `asiento ${t.seat}`].filter(Boolean).join(" · ")
+    ? [flight ? [flight.chip, flight.before].filter(Boolean).join(" · ") : cap, t.gate && `puerta ${t.gate}`, t.seat && `asiento ${t.seat}`].filter(Boolean).join(" · ")
     : [cap, t.venue].filter(Boolean).join(" · ");
   return (
     <button type="button" onClick={onSelect} aria-label={ariaFor(t, now)} aria-current={selected || undefined}
@@ -217,8 +233,8 @@ export function TicketRow({ t, selected, now = new Date(), onSelect }: { t: Tick
         </span>
       </div>
       <div className="absolute inset-y-0 right-0 flex flex-col items-center justify-center border-l-2 border-dashed" style={{ width: stub, borderColor: "#B9C4BE" }}>
-        <span className="text-lg font-bold leading-tight tabular-nums" style={{ color: BOOK.text }}>{fmtTime(t.startsAt)}</span>
-        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] tabular-nums" style={{ color: BOOK.label }}>{fmtDay(t.startsAt)}</span>
+        <span className="text-lg font-bold leading-tight tabular-nums" style={{ color: BOOK.text }}>{fmtTime(flight?.startsAt ?? t.startsAt)}</span>
+        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] tabular-nums" style={{ color: BOOK.label }}>{fmtDay(flight?.startsAt ?? t.startsAt)}</span>
       </div>
       {t.status === "usado" && <span className="absolute top-3" style={{ right: stub + 12 }}><UsedStamp width={84} /></span>}
       <span aria-hidden className="absolute h-[18px] w-[18px] rounded-full bg-[var(--bg)]" style={{ right: stub - 9, top: -9 }} />
@@ -290,6 +306,11 @@ export function TicketDetail({ t, now, isDesktop, sourceUrl, onBack, onOpenPlan,
   const body = (
     <div className="flex flex-col gap-3" style={{ width }}>
       <TicketBig t={t} width={width} now={now} />
+      {t.flight && (
+        <a href="https://aerodatabox.com" target="_blank" rel="noopener noreferrer" className={`-mt-1 self-start rounded text-[11px] underline underline-offset-2 ${T2} ${FOCUS}`}>
+          Datos del vuelo: AeroDataBox
+        </a>
+      )}
       {actions}
       {qrBlock}
     </div>

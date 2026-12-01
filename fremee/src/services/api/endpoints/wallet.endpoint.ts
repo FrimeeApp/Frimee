@@ -23,6 +23,10 @@ export type PlanTicket = {
   flight_number: string | null;
   /** Fecha local de salida del vuelo (AAAA-MM-DD). */
   flight_date: string | null;
+  /** Retraso o cancelación que guarda flight_status; null si la API no ha dicho nada (o no es un vuelo). */
+  flight_estado: string | null;
+  flight_salida: string | null;
+  flight_llegada: string | null;
   seat_label: string | null;
   gate_label: string | null;
   terminal_label: string | null;
@@ -42,6 +46,7 @@ export type PlanTicket = {
 
 export type CreateTicketInput = Omit<PlanTicket,
   "id" | "user_id" | "plan_titulo" | "shared_by_user_id" | "shared_by_nombre" | "created_at" | "updated_at"
+  | "flight_estado" | "flight_salida" | "flight_llegada"
 >;
 
 export type UpdateTicketInput = Partial<CreateTicketInput>;

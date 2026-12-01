@@ -19,7 +19,8 @@
     "test:mapa": "node tests/map-focus.test.mts",
     "test:vuelo-numero": "node tests/flight-number.test.mts",
     "test:vuelo-estado": "node tests/flight-state.test.mts",
-    "test:vuelo-enlaces": "node tests/flight-links.test.mts"
+    "test:vuelo-enlaces": "node tests/flight-links.test.mts",
+    "test:billete-vuelo": "node tests/ticket-flight.test.mts"
   },
   "dependencies": {
     "@capacitor-community/screen-brightness": "^8.0.0",
