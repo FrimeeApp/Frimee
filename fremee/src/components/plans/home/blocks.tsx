@@ -86,10 +86,14 @@ function OpenLink({ plan, onOpen, className = "", children }: { plan: FeedPlanIt
   );
 }
 
+/** The card sinks while its cover is pressed, like the cards below. Its other buttons do not move it. */
+const COVER_PRESS = "transition-transform duration-[120ms] has-[[data-cover-link]:active]:scale-[.98] motion-reduce:transition-none";
+
 /** The whole cover opens the plan. Pointer only: the title is already the link for keyboards. */
 function CoverLink({ plan, onOpen }: { plan: FeedPlanItemDto; onOpen: OpenPlan }) {
   return (
     <a
+      data-cover-link
       href={`/plans/${plan.id}`}
       tabIndex={-1}
       aria-hidden
@@ -321,7 +325,7 @@ export function NowBlock({ plan, extra, pinned, onTogglePin, onOpen, userId, des
   const label = countdownText(plan) ?? "";
   const people = extra?.miembros ?? [];
   return (
-    <article aria-label={`En curso: ${plan.title}, ${label.toLowerCase()}`} className={`${CARD} ${desktop ? "flex min-h-[300px]" : ""}`}>
+    <article aria-label={`En curso: ${plan.title}, ${label.toLowerCase()}`} className={`${CARD} ${COVER_PRESS} ${desktop ? "flex min-h-[300px]" : ""}`}>
       <PlanCover plan={plan} className={desktop ? "min-h-[300px] w-[340px] shrink-0" : "h-[156px]"}>
         <CoverLink plan={plan} onOpen={onOpen} />
         <div className="pointer-events-none absolute left-3 top-3 z-[2]">
@@ -407,7 +411,7 @@ export function HeroBlock({ plan, extra, pinned, onTogglePin, onOpen, userId, de
   );
 
   return (
-    <article aria-label={`${finished ? "Tu último viaje" : "Tu próximo viaje"}: ${plan.title}`} className={`${CARD} ${desktop ? "flex min-h-[420px]" : ""}`}>
+    <article aria-label={`${finished ? "Tu último viaje" : "Tu próximo viaje"}: ${plan.title}`} className={`${CARD} ${COVER_PRESS} ${desktop ? "flex min-h-[420px]" : ""}`}>
       <PlanCover
         plan={plan}
         veil={!desktop}

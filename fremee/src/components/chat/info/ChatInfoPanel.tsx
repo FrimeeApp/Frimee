@@ -536,7 +536,7 @@ function PlansSection({ title, plans, emptyTitle, emptyText, createLabel, otherN
 function DateChip({ iso }: { iso: string }) {
   const d = new Date(iso);
   return (
-    <span aria-hidden className="flex size-[40px] shrink-0 flex-col items-center justify-center gap-[2px] overflow-hidden rounded-[8px] border border-[var(--chat-me-border)] bg-[var(--chat-me)]">
+    <span aria-hidden className="date-tile flex size-[40px] shrink-0 flex-col items-center justify-center gap-[2px] overflow-hidden rounded-[8px] border border-[var(--chat-me-border)] bg-[var(--chat-me)]">
       <span className="[font-family:var(--font-display-face)] text-[17px] leading-[17px] tabular-nums text-app">{d.getDate()}</span>
       <span className="text-[9px] font-[var(--fw-semibold)] uppercase leading-[9px] tracking-[0.04em] text-muted">{MONTHS[d.getMonth()]}</span>
     </span>
