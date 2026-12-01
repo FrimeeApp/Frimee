@@ -204,7 +204,7 @@ export function ChatSearch({
       className={active ? "flex min-h-0 flex-1 flex-col" : ""}
       onBlur={(e) => {
         // Leaving the search with nothing typed closes it (tap outside; there is no «Cancelar»).
-        if (!q && !e.currentTarget.contains(e.relatedTarget as Node | null)) onActiveChange(false);
+        if (!q && !e.currentTarget.contains(e.relatedTarget)) onActiveChange(false);
       }}
     >
       <div className="flex items-center gap-[8px] px-[var(--space-4)] pb-[var(--space-3)]">

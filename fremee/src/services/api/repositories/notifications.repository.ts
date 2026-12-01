@@ -21,7 +21,7 @@ export async function listNotificaciones(
   const rpcParams = cursor != null
     ? { p_limit: limit, p_cursor: cursor }
     : { p_limit: limit };
-  const { data, error } = await supabase.rpc("fn_notificaciones_list", rpcParams as { p_limit: number; p_cursor?: number });
+  const { data, error } = await supabase.rpc("fn_notificaciones_list", rpcParams);
   if (error) throw new Error(error.message || error.code || "Error cargando notificaciones");
   return (data ?? []) as NotificacionDto[];
 }

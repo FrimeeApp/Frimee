@@ -3,7 +3,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Map as MaplibreMap, Marker, GeoJSONSource, StyleSpecification, ExpressionSpecification } from "maplibre-gl";
+import type { Map as MaplibreMap, Marker, GeoJSONSource, ExpressionSpecification } from "maplibre-gl";
 import type { FeatureCollection } from "geojson";
 import type { LatLng } from "@/lib/polyline";
 import { cameraFor, dashboardAt, FLIGHT_DESCENT_AT, legMidpoint, pendingLegs, positionFromProgress, vehicleAt, type JourneyDay, type JourneyPosition } from "@/lib/album-journey";
@@ -242,7 +242,7 @@ export function JourneyMapGL({
       libRef.current = maplibregl;
       const map = new maplibregl.Map({
         container,
-        style: (dark ? STYLE_URL.dark : STYLE_URL.light) as unknown as StyleSpecification,
+        style: dark ? STYLE_URL.dark : STYLE_URL.light,
         interactive: false,
         attributionControl: { compact: true },
         fadeDuration: 0,
