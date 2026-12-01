@@ -6,6 +6,7 @@ import {
   type ActionPerformed,
 } from "@capacitor/push-notifications";
 import { createBrowserSupabaseClient } from "@/services/supabase/client";
+import { flightNotificationPath } from "@/components/flights/flight-links";
 
 export type PushDeepLinkHandler = (path: string) => void;
 
@@ -44,7 +45,10 @@ export async function removeToken(): Promise<void> {
 function resolveNotificationPath(data: Record<string, string> | undefined): string | null {
   if (!data) return null;
 
-  const { type, plan_id, expense_id, message_id } = data;
+  const { type, plan_id, expense_id, message_id, chat_id, ticket_id } = data;
+
+  const flightPath = flightNotificationPath(type, { chat_id, ticket_id });
+  if (flightPath) return flightPath;
 
   switch (type) {
     case "trip_invitation_received":

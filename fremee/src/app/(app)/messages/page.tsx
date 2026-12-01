@@ -56,6 +56,8 @@ function MessagesPageContent() {
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   /** A search result in the middle of a chat: open it at that message. */
   const [jumpTo, setJumpTo] = useState<{ chatId: string; mensajeId: number } | null>(null);
+  // /messages?chat=<id>&vuelo=1: el aviso de un vuelo abre la línea del vuelo desplegada. `n` cambia en cada llegada.
+  const [flightOpen, setFlightOpen] = useState<{ chatId: string; n: number } | null>(null);
   const feedSupabaseRef = useRef(createBrowserSupabaseClient());
 
   // Buscador, chat 1 a 1 que aún no existe y «Nuevo grupo» (tableros nc-*).
@@ -161,13 +163,15 @@ function MessagesPageContent() {
   // Read through useSearchParams so it also works when Messages is already open on another chat.
   const chatParam = searchParams.get("chat");
   const mParam = searchParams.get("m");
+  const vueloParam = searchParams.get("vuelo");
   useEffect(() => {
     if (!chatParam) return;
     const m = Number(mParam);
     if (Number.isFinite(m) && m > 0) setJumpTo({ chatId: chatParam, mensajeId: m });
+    if (vueloParam === "1") setFlightOpen((prev) => ({ chatId: chatParam, n: (prev?.n ?? 0) + 1 }));
     setSelectedChatId(chatParam);
     window.history.replaceState(null, "", window.location.pathname);
-  }, [chatParam, mParam]);
+  }, [chatParam, mParam, vueloParam]);
 
   // /messages?nuevoGrupo=1: «Grupo nuevo» from the sidebar's «Crear» menu on another page.
   const nuevoGrupoParam = searchParams.get("nuevoGrupo");
@@ -297,6 +301,7 @@ function MessagesPageContent() {
       key={`${selectedChat.chat_id}:${jumpTo?.chatId === selectedChat.chat_id ? jumpTo.mensajeId : ""}`}
       chat={selectedChat}
       initialMessageId={jumpTo?.chatId === selectedChat.chat_id ? jumpTo.mensajeId : undefined}
+      flightOpenToken={flightOpen?.chatId === selectedChat.chat_id ? flightOpen.n : undefined}
       currentUserId={user.id}
       planId={selectedChat.plan_id ?? undefined}
       isAdmin={Boolean(selectedChat.plan_id) && planAdminFor === selectedChat.plan_id}

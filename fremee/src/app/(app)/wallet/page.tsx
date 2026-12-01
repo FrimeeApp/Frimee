@@ -76,7 +76,8 @@ export default function WalletPage() {
   const [raw, setRaw] = useState<PlanTicket[]>([]);
   const [state, setState] = useState<"loading" | "error" | "ok">("loading");
   const [tab, setTab] = useState<"proximos" | "usados">("proximos");
-  const [picked, setSelected] = useState<string | null>(null);
+  // /wallet?billete=<id>: el aviso de tu vuelo abre ese billete. Hasta que cargan los billetes no se pinta, así que no hay desajuste.
+  const [picked, setSelected] = useState<string | null>(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("billete")));
   const [form, setForm] = useState<{ mode: "add"; defaultPlanId: number | null } | { mode: "edit"; id: string; initial: TicketDraft } | null>(null);
   const [formPlans, setFormPlans] = useState<PlanOption[]>([]);
   const [deleting, setDeleting] = useState<string | null>(null);

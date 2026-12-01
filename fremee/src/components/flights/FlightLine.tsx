@@ -271,11 +271,11 @@ function IconBubble({ Icon, mute }: { Icon: typeof Plane; mute?: boolean }) {
 }
 
 
-export function FlightLine({ flight, chatId }: {  flight: FriendFlight;  /** Para recordar si estaba desplegada en este chat hasta que aterrice. */  chatId: string;}) {
+export function FlightLine({ flight, chatId, initialOpen = false }: {  flight: FriendFlight;  /** Abre la línea al montarse (aviso de vuelo). */  initialOpen?: boolean;  /** Para recordar si estaba desplegada en este chat hasta que aterrice. */  chatId: string;}) {
   const now = useNow();
   const reduced = useReducedMotion();
   const bodyId = useId();
-  const [open, setOpen] = useState(() => readFlag(openKey(chatId, flight.id)));
+  const [open, setOpen] = useState(() => initialOpen || readFlag(openKey(chatId, flight.id)));
   const [dismissed, setDismissed] = useState(() => readFlag(dismissKey(flight.id)));
 
   const state = flightStateAt(flight, now);

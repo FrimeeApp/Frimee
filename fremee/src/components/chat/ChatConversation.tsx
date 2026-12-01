@@ -234,6 +234,7 @@ export function ChatConversation({
   onMembersChanged,
   onOpenChat,
   initialMessageId,
+  flightOpenToken,
   onChatChanged,
   onWriteTo,
   onRenamed,
@@ -261,6 +262,8 @@ export function ChatConversation({
   onOpenChat?: (chatId: string) => void;
   /** Open at this message (a result of the Messages search) instead of at the bottom. */
   initialMessageId?: number;
+  /** Cambia cuando un aviso de vuelo pide abrir el chat con la línea del vuelo desplegada. */
+  flightOpenToken?: number;
   /** Name, photo, people or silence changed (here or from someone else's notice): reload the list. */
   onChatChanged?: () => void;
   /** «Escribir a Ana» from the chat information: her 1 a 1 chat. */
@@ -2953,7 +2956,7 @@ export function ChatConversation({
         </div>
       )}
 
-      {otherFlight && <FlightLine flight={otherFlight} chatId={chat.chat_id} />}
+      {otherFlight && <FlightLine key={`${otherFlight.id}:${flightOpenToken ?? 0}`} flight={otherFlight} chatId={chat.chat_id} initialOpen={flightOpenToken !== undefined} />}
       {embedded && onStartCall && (
         <div className="flex items-center justify-end gap-1 px-[var(--space-3)] pt-2 md:hidden">
           <ChatIconButton label="Iniciar llamada de voz" size="sm" onClick={() => onStartCall("audio")}>
