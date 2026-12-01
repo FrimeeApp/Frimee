@@ -92,6 +92,9 @@ const EmojiMartPicker = dynamic(() => import("@emoji-mart/react"), { ssr: false 
 
 // Shown over the input in plan chats so people find out about the @frimee assistant.
 // They go away once the user asks it something or closes them (remembered per browser).
+/** Hora actual en ms. Va aparte porque solo se usa dentro de manejadores, nunca al pintar. */
+const nowMs = () => Date.now();
+
 const AI_HINTS_KEY = "frimee-ai-hints-dismissed";
 const AI_SUGGESTIONS = [
   { label: "¿Qué tiempo hará?", prompt: "@frimee ¿qué tiempo va a hacer durante el viaje?" },
@@ -459,7 +462,7 @@ export function ChatConversation({
     if (chat.tipo !== "GRUPO") return;
     const sb = supabaseRef.current;
     // Initial query — only calls started in the last 15 min (realtime handles live updates)
-    const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const fifteenMinutesAgo = new Date(nowMs() - 15 * 60 * 1000).toISOString();
     void sb.from("llamadas")
       .select("id, room_name, tipo")
       .eq("chat_id", chat.chat_id)
@@ -1008,7 +1011,7 @@ export function ChatConversation({
   /** Sends a moment (place, card, expense) as one of my messages; throws so the sheet can say so. */
   const sendMoment = async (moment: Moment) => {
     const texto = JSON.stringify(moment);
-    const tempId = -Date.now();
+    const tempId = -nowMs();
     const me = chat.miembros.find((m) => m.id === currentUserId);
     const tempMsg: LocalMsg = {
       id: tempId, _key: tempId,
@@ -1087,7 +1090,7 @@ export function ChatConversation({
         if (r.claimed && r.poll_id && r.poll_texto) showMyServerMessage(r.poll_id, r.poll_texto);
       } catch (e) {
         logError("Error aplicando propuesta", e);
-        const local: LocalMsg = { id: -Date.now(), _key: -Date.now(), sender_id: "frimee", sender_nombre: "Frimee", sender_profile_image: null, texto: "No pude aplicarlo al plan. Inténtalo de nuevo.", created_at: new Date().toISOString(), tipo: "bot" };
+        const local: LocalMsg = { id: -nowMs(), _key: -nowMs(), sender_id: "frimee", sender_nombre: "Frimee", sender_profile_image: null, texto: "No pude aplicarlo al plan. Inténtalo de nuevo.", created_at: new Date().toISOString(), tipo: "bot" };
         setMessages((prev) => [...prev, local]);
       }
       return;
@@ -1216,8 +1219,8 @@ export function ChatConversation({
   const sendPollMessage = async (question: string, options: string[], expiresAt?: string): Promise<boolean> => {
     const texto = JSON.stringify({ type: "poll", question, options, expires_at: expiresAt });
     const me = chat.miembros.find((m) => m.id === currentUserId);
-    // Not -Date.now(): the /votar line written just before uses that same millisecond as its key.
-    const tempId = -Date.now() - 7;
+    // Not -nowMs(): the /votar line written just before uses that same millisecond as its key.
+    const tempId = -nowMs() - 7;
     const tempMsg: LocalMsg = {
       id: tempId,
       _key: tempId,
@@ -1544,7 +1547,7 @@ export function ChatConversation({
         const validTime = /^(\d+)([hd])$/.exec(lastPart);
         if (!validTime) return "Formato de tiempo no válido. Usa h para horas o d para días. Ej: 24h, 3d";
         const [, num, unit] = validTime;
-        expiresAt = new Date(Date.now() + parseInt(num) * (unit === "h" ? 3_600_000 : 86_400_000)).toISOString();
+        expiresAt = new Date(nowMs() + parseInt(num) * (unit === "h" ? 3_600_000 : 86_400_000)).toISOString();
         restParts.pop();
       }
 
@@ -1808,7 +1811,7 @@ export function ChatConversation({
       const pending = pendingGastoRef.current;
       pendingGastoRef.current = null;
       if (isCancel(trimmed)) {
-        const botMsg: LocalMsg = { id: -Date.now(), _key: -Date.now(), sender_id: "frimee", sender_nombre: "Frimee", sender_profile_image: null, texto: "Gasto cancelado.", created_at: new Date().toISOString(), tipo: "bot" };
+        const botMsg: LocalMsg = { id: -nowMs(), _key: -nowMs(), sender_id: "frimee", sender_nombre: "Frimee", sender_profile_image: null, texto: "Gasto cancelado.", created_at: new Date().toISOString(), tipo: "bot" };
         setMessages((prev) => [...prev, botMsg]);
         setText("");
         return;
@@ -1826,7 +1829,7 @@ export function ChatConversation({
           // No text: the server writes the expense card ({"type":"gasto"}), not «Gasto registrado: …».
         });
       } catch {
-        const botMsg: LocalMsg = { id: -Date.now(), _key: -Date.now(), sender_id: "frimee", sender_nombre: "Frimee", sender_profile_image: null, texto: "No pude registrar el gasto, inténtalo de nuevo.", created_at: new Date().toISOString(), tipo: "bot" };
+        const botMsg: LocalMsg = { id: -nowMs(), _key: -nowMs(), sender_id: "frimee", sender_nombre: "Frimee", sender_profile_image: null, texto: "No pude registrar el gasto, inténtalo de nuevo.", created_at: new Date().toISOString(), tipo: "bot" };
         setMessages((prev) => [...prev, botMsg]);
       }
       return;
@@ -1835,7 +1838,7 @@ export function ChatConversation({
     if (/\@frimee\b/i.test(trimmed) && !trimmed.startsWith("/")) {
       setText("");
       const me = chat.miembros.find((m) => m.id === currentUserId);
-      const now = Date.now();
+      const now = nowMs();
       const thinkingKey = -(now + 1);
       const thinkingMsg: LocalMsg = {
         id: thinkingKey, _key: thinkingKey,
@@ -1923,7 +1926,7 @@ export function ChatConversation({
             const restRaw = rawText.slice(qIdx + 1).trim();
             const quotedParts = [...restRaw.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
             const options = quotedParts.length >= 2 ? quotedParts : restRaw.split(/\s+/).filter(Boolean);
-            const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+            const expiresAt = new Date(nowMs() + 24 * 60 * 60 * 1000).toISOString();
             const pollTexto = JSON.stringify({ type: "poll", question, options, expires_at: expiresAt });
 
             if (userAskedForPoll) {
@@ -2026,7 +2029,7 @@ export function ChatConversation({
     if (trimmed.startsWith("/")) {
       setText("");
       const me = chat.miembros.find((m) => m.id === currentUserId);
-      const cmdKey = -Date.now();
+      const cmdKey = -nowMs();
       const userMsg: LocalMsg = {
         id: cmdKey,
         _key: cmdKey,
@@ -2200,7 +2203,7 @@ export function ChatConversation({
     micPointerTypeRef.current = e.pointerType;
     if (e.pointerType === "mouse") return;
     e.preventDefault();
-    const hold = { x: e.clientX, y: e.clientY, t0: Date.now(), released: false, locked: false, cancelled: false };
+    const hold = { x: e.clientX, y: e.clientY, t0: nowMs(), released: false, locked: false, cancelled: false };
     setAudioError(null);
     setRecordHold({ dx: 0, locked: false });
     // On window: the mic button is replaced by the recording bar while the finger stays down.
@@ -2231,7 +2234,7 @@ export function ChatConversation({
       stop();
       hold.released = true;
       if (hold.cancelled || hold.locked) return;
-      if (Date.now() - hold.t0 < 350) {
+      if (nowMs() - hold.t0 < 350) {
         handleCancelRecording();
         setAudioError("Mantén pulsado para grabar");
         return;
@@ -2267,7 +2270,7 @@ export function ChatConversation({
 
       // UI optimista: mostrar el mensaje inmediatamente con URL local
       const localUrl = URL.createObjectURL(blob);
-      const tempId = -Date.now();
+      const tempId = -nowMs();
       const me = chat.miembros.find((m) => m.id === currentUserId);
       const tempMsg: LocalMsg = {
         id: tempId,
@@ -2302,7 +2305,7 @@ export function ChatConversation({
 
   const handleSendDocument = async (file: File) => {
     setSendError(null);
-    const tempId = -Date.now();
+    const tempId = -nowMs();
     const me = chat.miembros.find((m) => m.id === currentUserId);
     const tempMsg: LocalMsg = {
       id: tempId,
@@ -2335,7 +2338,7 @@ export function ChatConversation({
   const handleSendMedia = async (file: File) => {
     setSendError(null);
     const localUrl = URL.createObjectURL(file);
-    const tempId = -Date.now();
+    const tempId = -nowMs();
     const me = chat.miembros.find((m) => m.id === currentUserId);
     const tempMsg: LocalMsg = {
       id: tempId,
@@ -2370,7 +2373,7 @@ export function ChatConversation({
   const handleCreatePoll = async (question: string, options: string[]) => {
     const texto = JSON.stringify({ type: "poll", question, options });
     setShowPollCreator(false);
-    const tempId = -Date.now();
+    const tempId = -nowMs();
     const me = chat.miembros.find((m) => m.id === currentUserId);
     const tempMsg: LocalMsg = {
       id: tempId,
@@ -2397,7 +2400,7 @@ export function ChatConversation({
 
   const handleSendAudioFile = async (file: File) => {
     const localUrl = URL.createObjectURL(file);
-    const tempId = -Date.now();
+    const tempId = -nowMs();
     const me = chat.miembros.find((m) => m.id === currentUserId);
     const tempMsg: LocalMsg = {
       id: tempId,
@@ -3064,8 +3067,8 @@ export function ChatConversation({
               };
               const onBubbleTouchStart = (e: React.TouchEvent) => {
                 const t = e.touches[0];
-                lastTouchAtRef.current = Date.now();
-                swipeRef.current = { startX: t.clientX, startY: t.clientY, el: e.currentTarget as HTMLElement, triggered: false, moved: false, t0: Date.now() };
+                lastTouchAtRef.current = nowMs();
+                swipeRef.current = { startX: t.clientX, startY: t.clientY, el: e.currentTarget as HTMLElement, triggered: false, moved: false, t0: nowMs() };
                 longPressTimerRef.current = setTimeout(() => {
                   setContextMenu({ msg, x: t.clientX, y: t.clientY + 4 });
                   if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(40);
@@ -3099,13 +3102,13 @@ export function ChatConversation({
                 if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
                 const s = swipeRef.current;
                 // Two quick taps on the same message: react with the last emoji.
-                if (s && !s.moved && Date.now() - s.t0 < 300 && msg.id > 0) {
+                if (s && !s.moved && nowMs() - s.t0 < 300 && msg.id > 0) {
                   const prev = lastTapRef.current;
-                  if (prev && prev.id === msg.id && Date.now() - prev.t < 320) {
+                  if (prev && prev.id === msg.id && nowMs() - prev.t < 320) {
                     lastTapRef.current = null;
                     reactWithLast(msg.id);
                   } else {
-                    lastTapRef.current = { id: msg.id, t: Date.now() };
+                    lastTapRef.current = { id: msg.id, t: nowMs() };
                   }
                 }
                 if (s) {
@@ -3290,12 +3293,12 @@ export function ChatConversation({
                 // Right click: the same menu at the pointer (a long press on phones already opens it).
                 onContextMenu: (e: React.MouseEvent) => {
                   e.preventDefault();
-                  if (isBot || msg.id < 0 || Date.now() - lastTouchAtRef.current < 1000) return;
+                  if (isBot || msg.id < 0 || nowMs() - lastTouchAtRef.current < 1000) return;
                   setContextMenu({ msg, x: e.clientX, y: e.clientY, place: "cursor" });
                 },
                 onDoubleClick: (e: React.MouseEvent) => {
                   // Phones already handled the double tap on touchend.
-                  if (Date.now() - lastTouchAtRef.current < 800 || msg.id < 0) return;
+                  if (nowMs() - lastTouchAtRef.current < 800 || msg.id < 0) return;
                   e.preventDefault();
                   window.getSelection()?.removeAllRanges();
                   reactWithLast(msg.id);

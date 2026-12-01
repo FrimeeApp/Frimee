@@ -122,6 +122,16 @@ type Props = {
   onCreated: () => void;
 };
 
+function Franja({ ok, children, action }: { ok: boolean; children: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className={ok ? "wz-ok" : "wz-warn"} role="status">
+      {ok ? <Check className="size-[16px] shrink-0" aria-hidden /> : <CircleAlert className="size-[16px] shrink-0 text-[var(--chat-missed)]" aria-hidden />}
+      <span className="flex-1">{children}</span>
+      {action}
+    </div>
+  );
+}
+
 export default function AddGastoSheet({ planId, userId, planName, gasto, initialDate, onClose, onCreated }: Props) {
   const { isClosing, requestClose } = useModalCloseAnimation(onClose);
   const { toast } = useToast();
@@ -491,14 +501,6 @@ export default function AddGastoSheet({ planId, userId, planName, gasto, initial
         {saving ? <><LoaderCircle className="wz-spin size-[18px]" aria-hidden />{editing ? "Guardando…" : "Creando…"}</> : saveError ? "Reintentar" : editing ? "Guardar cambios" : "Crear gasto"}
       </button>
     </>
-  );
-
-  const Franja = ({ ok, children, action }: { ok: boolean; children: React.ReactNode; action?: React.ReactNode }) => (
-    <div className={ok ? "wz-ok" : "wz-warn"} role="status">
-      {ok ? <Check className="size-[16px] shrink-0" aria-hidden /> : <CircleAlert className="size-[16px] shrink-0 text-[var(--chat-missed)]" aria-hidden />}
-      <span className="flex-1">{children}</span>
-      {action}
-    </div>
   );
 
   return (
