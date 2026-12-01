@@ -204,6 +204,14 @@ export function ChatInfoPanel(props: ChatInfoPanelProps) {
     <div className="flex flex-col gap-[24px]">
       <Header {...props} name={name} other={other} memberCount={members.length} />
 
+      {isDirecto && other && (
+        <button type="button" onClick={() => router.push(`/profile/${other.id}`)} className="-mt-[8px] flex min-h-[44px] w-full items-center gap-[12px] rounded-[8px] pl-[8px] pr-[4px] text-left text-[15px] text-app hover:bg-[var(--surface-2)]">
+          <span className="flex size-[34px] items-center justify-center text-muted"><User className="size-[18px]" aria-hidden /></span>
+          <span className="flex-1">Ver perfil</span>
+          <ChevronRight className="size-[18px] shrink-0 text-muted" aria-hidden />
+        </button>
+      )}
+
       {isPlan ? (
         <TripBlock
           planId={props.planId}
