@@ -2956,7 +2956,7 @@ export function ChatConversation({
         </div>
       )}
 
-      {otherFlight && <FlightLine key={`${otherFlight.id}:${flightOpenToken ?? 0}`} flight={otherFlight} initialOpen={flightOpenToken !== undefined} avatarUrl={chat.miembros.find((m) => m.id === otherFlight.userId)?.profile_image} />}
+      {otherFlight && <FlightLine key={`${otherFlight.id}:${flightOpenToken ?? 0}`} flight={otherFlight} chatId={chat.chat_id} initialOpen={flightOpenToken !== undefined} />}
       {embedded && onStartCall && (
         <div className="flex items-center justify-end gap-1 px-[var(--space-3)] pt-2 md:hidden">
           <ChatIconButton label="Iniciar llamada de voz" size="sm" onClick={() => onStartCall("audio")}>
