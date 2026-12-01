@@ -35,6 +35,7 @@ Está en producción en [frimee.es](https://frimee.es) y funciona tanto en el na
 * [BASE DE DATOS](#base-de-datos)
 * [ESTRUCTURA DEL PROYECTO](#estructura-del-proyecto)
 * [ESTADO Y LO QUE VIENE](#estado-y-lo-que-viene)
+* [CUÁNTO COSTARÍA ABRIRLA](#cuánto-costaría-abrirla)
 * [CONTRIBUIR](#contribuir)
 
 ---
@@ -251,6 +252,24 @@ Frimee/
 Frimee está en producción, aunque es un proyecto en marcha y no un producto terminado. Las partes más trabajadas son los planes y el itinerario, los gastos, el álbum, el chat con su asistente, las llamadas, la Cartera y el pasaporte, y las que más se han movido en las últimas semanas son estas dos últimas, junto con la seguridad.
 
 Lo siguiente que tengo pensado es completar los vuelos de amistades con los retrasos, las cancelaciones y los avisos en el móvil cuando un amigo despega o aterriza, ampliar el chat con las propuestas al grupo que se sellan en el plan cuando la mayoría las acepta, buscar sitios con Google Places desde el propio chat, dejar que cada actividad tenga sus propios participantes en lugar de dar por hecho que va todo el mundo, revisar los ajustes y publicar la aplicación de Android de forma estable.
+
+---
+
+# CUÁNTO COSTARÍA ABRIRLA
+
+Hoy Frimee no cobra nada. Lo que cuesta dinero cada vez que se usa tiene un cupo diario pequeño, por ejemplo cinco consultas al asistente, para que no llegue una factura por sorpresa, y los vuelos con estado real tendrán el mismo problema. Si se abriera a cualquier persona harían falta suscripciones, que de momento son solo una idea y no están programadas.
+
+Organizar el viaje, chatear, llevar los gastos y guardar los billetes a mano seguiría siendo gratis, y se pagaría por usar más lo que cuesta dinero, como el asistente, la lectura automática de billetes, el estado y los avisos de los vuelos o las llamadas. Habría planes para una persona, que le sirven en cualquier sitio, y planes para un viaje, que paga uno de sus miembros y aprovecha todo el grupo.
+
+| Plan | Precio aproximado | Para quién |
+|---|---|---|
+| Gratis | 0 € | Lo básico entero y un poco de lo que cuesta dinero, para probarlo |
+| Individual | unos 5 € al mes | Más asistente, más billetes leídos solos y avisos de los vuelos |
+| Individual avanzado | unos 10 € al mes | Lo mismo con topes mucho más altos |
+| Grupo | unos 13 € al mes | Un viaje de hasta unas 8 personas, con un cupo que comparten |
+| Grupo grande | unos 20 € al mes | Un viaje de hasta unas 20 personas |
+
+Son cifras para hacerse una idea y no una oferta. Salen de estimar entre 100 y 150 € de gastos fijos al mes, lo que cobran por uso los servicios externos, el 21 % de IVA, alrededor de un 15 % de comisión de las tiendas de aplicaciones y suponer que pagaría una de cada veinticinco personas. No hay consumos reales medidos, así que podrían cambiar bastante.
 
 ---
 
