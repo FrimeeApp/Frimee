@@ -538,7 +538,7 @@ export default function AppSidebar({ onCreatePlan, onCreateGroup, hideMobileNav,
         <Link
           href="/notifications"
           aria-label="Notificaciones"
-          className="mobile-title-action-top fixed right-[max(var(--page-margin-x),env(safe-area-inset-right))] z-[85] flex size-11 items-center justify-center text-app transition-opacity duration-[var(--duration-base)] [transition-timing-function:var(--ease-standard)] active:opacity-[var(--disabled-opacity)] md:hidden"
+          className="mobile-title-action-top fixed right-[max(var(--page-margin-x),env(safe-area-inset-right))] z-[85] flex size-11 items-center justify-center rounded-full border border-app bg-app text-app shadow-[0_2px_8px_rgba(0,0,0,0.18)] transition-opacity duration-[var(--duration-base)] [transition-timing-function:var(--ease-standard)] active:opacity-[var(--disabled-opacity)] md:hidden"
         >
           <BellIcon className="size-[clamp(25px,6.4vw,28px)]" strokeWidth={NAV_ICON_STROKE} active={notificationsActive} />
           {notificationBadge ? (
