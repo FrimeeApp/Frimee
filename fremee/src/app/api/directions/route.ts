@@ -1,12 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Client, TravelMode, TransitMode, UnitSystem, Language } from "@googlemaps/google-maps-services-js";
 import { getGoogleMapsServerKey } from "@/config/env";
 import { createSupabaseServerClient, createSupabaseServiceClient } from "@/services/supabase/server";
 import { sanitizeLatLng } from "@/lib/sanitize";
 import { checkDailyLimit, checkRateLimit, dailyLimitedResponse, rateLimitedResponse } from "@/lib/rate-limit";
 import { formatCompactRouteDistance, formatCompactRouteDuration } from "@/lib/route-formatters";
 
-const client = new Client({});
+const DIRECTIONS_URL = "https://maps.googleapis.com/maps/api/directions/json";
+
+type GoogleDirectionsResponse = {
+  status: string;
+  routes: {
+    overview_polyline: { points: string };
+    bounds?: unknown;
+    legs: {
+      distance?: { text?: string };
+      duration?: { text?: string };
+      start_address?: string;
+      end_address?: string;
+    }[];
+  }[];
+};
 
 // Round coords to 4 decimal places (~11m) for cache key stability
 function r(n: number) { return Math.round(n * 1e4) / 1e4; }
@@ -14,14 +27,6 @@ function r(n: number) { return Math.round(n * 1e4) / 1e4; }
 type DirectionsRequestBody = {
   waypoints: string[];
   travelMode?: string;
-};
-
-type ApiErrorLike = {
-  response?: {
-    data?: {
-      status?: string;
-    };
-  };
 };
 
 const MAX_WAYPOINTS = 25;
@@ -38,11 +43,6 @@ function isDirectionsRequestBody(value: unknown): value is DirectionsRequestBody
     waypoints.every((item) => typeof item === "string" && item.trim().length > 0 && item.length <= MAX_WAYPOINT_LENGTH) &&
     (travelMode === undefined || typeof travelMode === "string")
   );
-}
-
-function getApiStatus(error: unknown): string | undefined {
-  if (typeof error !== "object" || error === null) return undefined;
-  return (error as ApiErrorLike).response?.data?.status;
 }
 
 export async function POST(req: NextRequest) {
@@ -83,20 +83,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "destCoords inválidas" }, { status: 400 });
     }
 
-    const TRAVEL_MODE_MAP: Record<string, TravelMode> = {
-      APIE:  TravelMode.walking,
-      COCHE: TravelMode.driving,
-      TAXI:  TravelMode.driving,
-      BUS:   TravelMode.transit,
-      METRO: TravelMode.transit,
-      TREN:  TravelMode.transit,
+    const TRAVEL_MODE_MAP: Record<string, string> = {
+      APIE:  "walking",
+      COCHE: "driving",
+      TAXI:  "driving",
+      BUS:   "transit",
+      METRO: "transit",
+      TREN:  "transit",
     };
-    const mode = (travelMode && TRAVEL_MODE_MAP[travelMode]) ? TRAVEL_MODE_MAP[travelMode] : TravelMode.driving;
+    const mode = (travelMode && TRAVEL_MODE_MAP[travelMode]) ? TRAVEL_MODE_MAP[travelMode] : "driving";
     // Public transport: ask Google to prefer the vehicle the user picked (a preference, not a guarantee).
-    const TRANSIT_PREFERENCE: Record<string, TransitMode> = {
-      BUS:   TransitMode.bus,
-      METRO: TransitMode.subway,
-      TREN:  TransitMode.train,
+    const TRANSIT_PREFERENCE: Record<string, string> = {
+      BUS:   "bus",
+      METRO: "subway",
+      TREN:  "train",
     };
     const transitMode = travelMode ? TRANSIT_PREFERENCE[travelMode] : undefined;
     // Cache key: the app's own transport value (same as route_cache_modo() in SQL). TAXI drives like COCHE.
@@ -136,25 +136,25 @@ export async function POST(req: NextRequest) {
     const destination = waypoints[waypoints.length - 1];
     const stops       = waypoints.slice(1, -1);
 
-    const response = await client.directions({
-      params: {
-        origin,
-        destination,
-        waypoints: stops,
-        optimize: false,
-        mode,
-        ...(transitMode ? { transit_mode: [transitMode] } : {}),
-        units: UnitSystem.metric,
-        language: Language.es,
-        key: getGoogleMapsServerKey(),
-      },
+    const query = new URLSearchParams({
+      origin,
+      destination,
+      mode,
+      units: "metric",
+      language: "es",
+      key: getGoogleMapsServerKey(),
     });
+    if (stops.length > 0) query.set("waypoints", stops.join("|"));
+    if (transitMode) query.set("transit_mode", transitMode);
 
-    if (response.data.status !== "OK") {
-      return NextResponse.json({ error: response.data.status }, { status: 400 });
+    const res = await fetch(`${DIRECTIONS_URL}?${query.toString()}`, { signal: AbortSignal.timeout(10_000) });
+    const data = await res.json() as GoogleDirectionsResponse;
+
+    if (data.status !== "OK") {
+      return NextResponse.json({ error: data.status }, { status: 400 });
     }
 
-    const route    = response.data.routes[0];
+    const route    = data.routes[0];
     const polyline = route.overview_polyline.points;
     const legs     = route.legs.map((leg) => ({
       distance: formatCompactRouteDistance(leg.distance?.text),
@@ -181,8 +181,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ polyline, legs, bounds: route.bounds });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    const apiStatus = getApiStatus(err);
-    console.error("[directions]", msg, apiStatus);
-    return NextResponse.json({ error: apiStatus ?? msg }, { status: 500 });
+    console.error("[directions]", msg);
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
