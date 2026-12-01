@@ -41,7 +41,6 @@
     "@capgo/capacitor-navigation-bar": "^8.0.21",
     "@emoji-mart/data": "^1.2.1",
     "@emoji-mart/react": "^1.1.1",
-    "@googlemaps/google-maps-services-js": "^3.4.2",
     "@internationalized/date": "^3.12.1",
     "@radix-ui/react-popover": "^1.1.15",
     "@sentry/nextjs": "^10.63.0",
