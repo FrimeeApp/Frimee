@@ -1,0 +1,88 @@
+/* FlightCard · animación «Estela» (Frimee)
+   Solo se anima transform, opacity, offset-distance y stroke-dashoffset. */
+
+.draw {
+  stroke-dasharray: 1 1;
+  animation: draw 900ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.rest {
+  animation:
+    fadeIn 240ms 520ms cubic-bezier(0.2, 0, 0, 1) both,
+    flow 3s 900ms linear infinite;
+}
+
+.ride {
+  animation: ride 900ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.rideOut {
+  animation:
+    ride 900ms cubic-bezier(0.2, 0, 0, 1) both,
+    fadeOut 160ms 860ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.fadeIn {
+  animation: fadeIn 240ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.halo {
+  animation: halo 2.4s 900ms cubic-bezier(0.2, 0, 0, 1) infinite;
+}
+
+.ringPulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: halo 2.4s 900ms cubic-bezier(0.2, 0, 0, 1) infinite;
+}
+
+.seal {
+  animation: stamp 240ms 860ms cubic-bezier(0.2, 0, 0, 1.05) both;
+}
+
+.hero {
+  animation: up 240ms 600ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.scan {
+  stroke-dasharray: 1 1;
+  animation: scan 2.2s cubic-bezier(0.2, 0, 0, 1) infinite;
+}
+
+.skeleton {
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+/* Fuera de pantalla o sin vuelo activo: los bucles se paran */
+.paused .halo,
+.paused .ringPulse,
+.paused .rest {
+  animation-play-state: paused;
+}
+
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ride { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes halo {
+  0% { transform: scale(0.9); opacity: 0.35; }
+  70%, 100% { transform: scale(2.4); opacity: 0; }
+}
+@keyframes flow { to { stroke-dashoffset: -12; } }
+@keyframes stamp { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes scan {
+  0% { stroke-dashoffset: 1; }
+  55% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -1; }
+}
+@keyframes pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+
+/* Movimiento reducido: todo en su estado final, sin bucles */
+@media (prefers-reduced-motion: reduce) {
+  .draw, .rest, .ride, .fadeIn, .seal, .hero { animation: none; }
+  .rideOut { animation: none; opacity: 0; }
+  .halo { display: none; }
+  .ringPulse { animation: none; opacity: 0; }
+  .scan { animation: pulse 1.6s ease-in-out infinite; stroke-dasharray: none; }
+}
