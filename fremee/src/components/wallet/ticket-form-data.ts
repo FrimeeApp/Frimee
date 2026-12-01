@@ -5,6 +5,7 @@
 import { createBrowserSupabaseClient } from "@/services/supabase/client";
 import { buildInternalApiUrl } from "@/config/external";
 import { airportTz } from "@/lib/airports";
+import { normalizeFlightNumber } from "@/lib/airlines";
 import type { TicketOcrResult } from "@/app/api/tickets/ocr/route";
 import { readTicketBarcode, type TicketCode } from "@/lib/ticket-barcode";
 import type { CreateTicketInput, PlanTicket, TicketType } from "@/services/api/endpoints/wallet.endpoint";
@@ -36,6 +37,7 @@ export type TicketDraft = {
   endDate?: string;
   endTime?: string;
   from?: string; to?: string; place?: string; code?: string;
+  flightNumber?: string;
   seat?: string; gate?: string; terminal?: string; holder?: string; notes?: string;
 };
 
@@ -115,6 +117,7 @@ export function draftFromTicket(p: PlanTicket, signedUrl?: string): TicketDraft 
     to: p.to_label ?? undefined,
     place: p.place_label ?? undefined,
     code: p.booking_code ?? undefined,
+    flightNumber: p.flight_number ?? undefined,
     seat: p.seat_label ?? undefined,
     gate: p.gate_label ?? undefined,
     terminal: p.terminal_label ?? undefined,
@@ -144,6 +147,7 @@ export function inputFromDraft(d: TicketDraft): Omit<CreateTicketInput, "status"
       endsAt = zoneToIso(day.toISOString().slice(0, 10), d.endTime, zones.arr);
     }
   }
+  const flight = d.type === "flight" ? normalizeFlightNumber(d.flightNumber) : null;
   return {
     plan_id: d.planId,
     type: d.type ?? "other",
@@ -155,6 +159,9 @@ export function inputFromDraft(d: TicketDraft): Omit<CreateTicketInput, "status"
     starts_at: startsAt,
     ends_at: endsAt,
     booking_code: orNull(d.code),
+    flight_number: flight,
+    // La fecha que se escribe en el formulario ya es la local del aeropuerto de salida.
+    flight_date: flight ? d.date : null,
     seat_label: orNull(d.seat),
     gate_label: orNull(d.gate),
     terminal_label: orNull(d.terminal),
@@ -232,6 +239,7 @@ export async function uploadTicketFile(file: File, onProgress: (pct: number) => 
       to: data.to_label ?? undefined,
       place: data.place_label ?? undefined,
       code: data.booking_code ?? undefined,
+      flightNumber: data.type === "flight" ? (normalizeFlightNumber(data.flight_number) ?? normalizeFlightNumber(data.title) ?? undefined) : undefined,
       seat: data.seat_label ?? undefined,
       gate: data.gate_label ?? undefined,
       terminal: data.terminal_label ?? undefined,

@@ -20,6 +20,9 @@ export type PlanTicket = {
   starts_at: string;
   ends_at: string | null;
   booking_code: string | null;
+  flight_number: string | null;
+  /** Fecha local de salida del vuelo (AAAA-MM-DD). */
+  flight_date: string | null;
   seat_label: string | null;
   gate_label: string | null;
   terminal_label: string | null;
@@ -181,6 +184,8 @@ export async function createTicketEndpoint(input: CreateTicketInput): Promise<st
     p_source_pdf_url: input.source_pdf_url ?? null,
     p_cover_color:    input.cover_color ?? null,
     p_status:         input.status,
+    p_flight_number:  input.flight_number ?? null,
+    p_flight_date:    input.flight_date ?? null,
   });
   if (error) throw error;
   return data as string;
@@ -204,6 +209,8 @@ export async function updateTicketEndpoint(ticketId: string, input: UpdateTicket
       starts_at:      input.starts_at,
       ends_at:        input.ends_at,
       booking_code:   input.booking_code,
+      flight_number:  input.flight_number,
+      flight_date:    input.flight_date,
       seat_label:     input.seat_label,
       gate_label:     input.gate_label,
       terminal_label: input.terminal_label,

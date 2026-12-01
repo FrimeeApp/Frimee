@@ -23,6 +23,20 @@ const IATA_TO_ICAO: Record<string, string> = {
   AK: "AXM", TR: "TGW", "3K": "JSA", EL: "ELO",
 };
 
+const CODIGO = "([A-Z]{3}|[A-Z][A-Z0-9]|[0-9][A-Z])";
+
+/**
+ * Número de vuelo comercial («IB3157») a partir de lo que se escribe o se lee del billete. Dentro de un texto
+ * más largo solo cuenta si va en mayúsculas, para no tomar «de 10» por un vuelo. null si no hay ninguno.
+ */
+export function normalizeFlightNumber(text: string | null | undefined): string | null {
+  if (!text) return null;
+  const solo = text.replace(/\s/g, "").toUpperCase();
+  if (new RegExp(`^${CODIGO}\\d{1,4}[A-Z]?$`).test(solo)) return solo;
+  const m = new RegExp(`\\b${CODIGO} ?(\\d{1,4}[A-Z]?)\\b`).exec(text);
+  return m ? `${m[1]}${m[2]}` : null;
+}
+
 /**
  * Indicativo ICAO a partir de un texto como «Iberia IB3157», «IB 3157» o «IBE3157».
  * Devuelve null si no hay número de vuelo o la aerolínea no está en la tabla.
