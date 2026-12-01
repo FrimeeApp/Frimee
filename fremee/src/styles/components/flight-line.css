@@ -17,6 +17,3 @@
   --fl-prtx: var(--primary);
   --fl-fill: var(--primary);
 }
-.fl-live { animation: fl-live 2000ms ease-in-out infinite; }
-@keyframes fl-live { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-@media (prefers-reduced-motion: reduce) { .fl-live { animation: none; } }

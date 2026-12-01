@@ -11,7 +11,7 @@
  * --primary, …). Si en theme.css se llaman distinto, cámbialas en `v` abajo.
  */
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Plane, RotateCw, TriangleAlert } from "lucide-react";
 import s from "./FlightCard.module.css";
 
@@ -40,8 +40,6 @@ export type FlightCardProps = {
   /** Último momento en que se actualizó bien, si la actualización falla. */
   error?: { lastUpdate: string } | null;
   onRetry?: () => void;
-  notify: boolean;
-  onNotifyChange: (value: boolean) => void;
   defaultExpanded?: boolean;
   /** Para pruebas o el modo invitado: fija «ahora». */
   now?: Date;
@@ -156,8 +154,6 @@ export function FlightCard({
   loading = false,
   error = null,
   onRetry,
-  notify,
-  onNotifyChange,
   defaultExpanded = true,
   now: fixedNow,
 }: FlightCardProps) {
@@ -165,7 +161,6 @@ export function FlightCard({
   const [run, setRun] = useState(0);
   const [cardRef, onScreen] = useOnScreen<HTMLElement>();
   const [stageRef, width] = useWidth<HTMLDivElement>();
-  const notifyId = useId();
 
   const dep = flight ? new Date(flight.departure).getTime() : 0;
   const arr = flight ? new Date(flight.landedAt ?? flight.arrival).getTime() : 0;
@@ -441,37 +436,6 @@ export function FlightCard({
               Reintentar
             </button>
           )}
-
-          {/* Avisos */}
-          <div className="mt-3 flex items-center justify-between border-t pt-1" style={{ borderColor: v.border }}>
-            <span id={notifyId} className="text-sm" style={{ color: v.text2 }}>
-              Avisarme de los vuelos de {firstName}
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={notify}
-              aria-labelledby={notifyId}
-              onClick={() => onNotifyChange(!notify)}
-              className="flex h-11 w-14 items-center justify-end"
-            >
-              <span
-                className="relative block h-[26px] w-11 rounded-full border transition-colors duration-[120ms]"
-                style={{
-                  background: notify ? v.primary : v.surface2,
-                  borderColor: notify ? v.primary : v.borderStrong,
-                }}
-              >
-                <span
-                  className="absolute left-[3px] top-[3px] h-[18px] w-[18px] rounded-full transition-transform duration-[160ms]"
-                  style={{
-                    background: notify ? v.onPrimary : v.text2,
-                    transform: `translateX(${notify ? 18 : 0}px)`,
-                  }}
-                />
-              </span>
-            </button>
-          </div>
         </div>
       )}
     </section>
