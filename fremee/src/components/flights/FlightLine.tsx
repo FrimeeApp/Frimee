@@ -13,8 +13,6 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, ChevronUp, Clock, Info, Plane, PlaneLanding, PlaneTakeoff, X } from "lucide-react";
 import { PLANE_PATH } from "@/components/flights/plane-path";
-import { Switch } from "@/components/ui/Switch";
-import { useFlightWatch } from "@/components/flights/watch";
 import {
   duration, flightProgress, flightStateAt, hhmm, useNow,
   type FlightState, type FriendFlight,
@@ -190,18 +188,6 @@ function Attribution() {
   );
 }
 
-/* ---------------- avisarme de sus vuelos ---------------- */
-
-function WatchRow({ flight }: { flight: FriendFlight }) {
-  const { active, ready, toggle } = useFlightWatch(flight.userId);
-  return (
-    <div className="mt-2 flex items-center justify-between gap-3 border-t border-[var(--fl-bd)] pt-1">
-      <span className="text-[14px] text-[var(--fl-tx)]">Avisarme de sus vuelos</span>
-      <Switch checked={active} onChange={toggle} disabled={!ready} label={`Avisarme de los vuelos de ${flight.friendName}`} />
-    </div>
-  );
-}
-
 /* ---------------- cuerpo desplegado ---------------- */
 
 function FlightBody({ flight: f, p, live, now, active = true, aligned = false }: {
@@ -243,7 +229,6 @@ function FlightBody({ flight: f, p, live, now, active = true, aligned = false }:
           <span className="text-[12px] text-[var(--fl-tx2)]">{ago(f.updatedAt, now)}</span>
         </div>
       )}
-      <WatchRow flight={f} />
       {f.status && !f.example && <Attribution />}
     </div>
   );
@@ -328,7 +313,6 @@ export function FlightLine({ flight, chatId, initialOpen = false }: {  flight: F
         ) : (
           <div className="relative">{head}</div>
         )}
-        {(state === "scheduled" || state === "delayed") && <div className="pb-2 pl-[56px] pr-4"><WatchRow flight={flight} /></div>}
 
         {/* Desplegar con grid 0fr → 1fr: anima la altura sin medirla. Siempre montado para que también se anime al plegar. */}
         {canExpand && (
@@ -364,7 +348,7 @@ export function FlightCard({ flight }: { flight: FriendFlight }) {
   const now = useNow();
   const state = flightStateAt(flight, now);
   if (state === "scheduled" || state === "landed") return null;
-  const { p, live } = flightProgress(flight, now);
+  const { live } = flightProgress(flight, now);
   const c = copyFor(flight, state, now, live);
   return (
     <section aria-label={`Vuelo de ${flight.friendName}`} className="overflow-hidden rounded-lg border border-[var(--fl-bd)] bg-[var(--fl-bg)]">
@@ -375,9 +359,7 @@ export function FlightCard({ flight }: { flight: FriendFlight }) {
           <span className="mt-px block truncate text-[12px] tabular-nums text-[var(--fl-tx2)]">{c.sub}</span>
         </span>
       </div>
-      {state === "airborne"
-        ? <FlightBody flight={flight} p={p} live={live} now={now} />
-        : <div className="px-4 pb-3">{state === "delayed" && <WatchRow flight={flight} />}{flight.status && !flight.example && <Attribution />}</div>}
+      <div className="px-4 pb-3">{flight.status && !flight.example && <Attribution />}</div>
     </section>
   );
 }

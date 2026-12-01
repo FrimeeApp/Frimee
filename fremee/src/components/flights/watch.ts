@@ -1,7 +1,6 @@
 "use client";
 /**
- * «Avisarme de sus vuelos»: a qué amistades sigo. Una sola carga compartida por la línea del vuelo, la tarjeta del
- * perfil y Ajustes, así que al cambiarlo en un sitio se ve en los demás. Se guarda al momento y, si falla, vuelve atrás.
+ * «Avisarme de sus vuelos»: a qué amistades sigo. Una sola carga compartida para Ajustes. Se guarda al momento y, si falla, vuelve atrás.
  */
 import { useSyncExternalStore } from "react";
 import { fetchFlightWatches, saveFlightWatch, type FlightWatchFriend } from "@/services/api/endpoints/vuelos.endpoint";
@@ -57,11 +56,4 @@ async function toggle(friendId: string) {
 export function useFlightWatchList() {
   const snap = useSyncExternalStore(subscribe, () => snapshot, () => EMPTY);
   return { loaded: snap.loaded, friends: snap.friends, toggle };
-}
-
-/** El interruptor de una amistad. */
-export function useFlightWatch(friendId: string) {
-  const snap = useSyncExternalStore(subscribe, () => snapshot, () => EMPTY);
-  const active = snap.friends.find((f) => f.userId === friendId)?.active ?? false;
-  return { active, ready: snap.loaded, toggle: () => void toggle(friendId) };
 }
