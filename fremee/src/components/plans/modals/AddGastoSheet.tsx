@@ -171,7 +171,7 @@ export default function AddGastoSheet({ planId, userId, planName, gasto, initial
   // ── load ──
   useEffect(() => {
     createBrowserSupabaseClient().from("categorias_gasto").select("id,nombre,icono,color").order("id")
-      .then(({ data }) => { if (data) setCategorias(data as CategoriaGasto[]); });
+      .then(({ data }) => { if (data) setCategorias(data); });
     fetchSubplanes(planId).then(setSubplanes).catch(() => {});
     fetchPlanMiembrosEndpoint(planId)
       .then((data) => {

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MapPin } from "lucide-react";
-import type { Map as MaplibreMap, StyleSpecification } from "maplibre-gl";
+import type { Map as MaplibreMap } from "maplibre-gl";
 import { useIsDarkTheme } from "@/hooks/useIsDarkTheme";
 import type { PlaceMoment } from "./moments";
 import { mapsUrl } from "./MomentCards";
@@ -61,7 +61,7 @@ export function PlaceCard({
       maplibregl.setWorkerUrl(WORKER_URL);
       map = new maplibregl.Map({
         container,
-        style: (dark ? STYLE_URL.dark : STYLE_URL.light) as unknown as StyleSpecification,
+        style: dark ? STYLE_URL.dark : STYLE_URL.light,
         center: [data.lng, data.lat],
         zoom: 15,
         interactive: false,

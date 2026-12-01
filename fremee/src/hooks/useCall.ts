@@ -207,7 +207,7 @@ export function useCall() {
 
     setEndReason(null);
     setActiveSince(null);
-    setCallState({ status: "outgoing", llamadaId: (llamada as { id: number }).id, roomName, chatId, tipo, camera: tipo === "video", token, isInitiator: true, participanteNombre, participanteFoto, miembros });
+    setCallState({ status: "outgoing", llamadaId: llamada.id, roomName, chatId, tipo, camera: tipo === "video", token, isInitiator: true, participanteNombre, participanteFoto, miembros });
   }, [userId]);
 
   /** Answer; a video call can be answered with the camera off ("Contestar sin cámara"). */
@@ -275,7 +275,7 @@ export function useCall() {
       .select("id, chat_id, room_name, tipo, iniciado_por_user_id, estado")
       .eq("id", llamadaId)
       .maybeSingle();
-    const llamada = data as LlamadaRow | null;
+    const llamada = data;
     if (!llamada || llamada.iniciado_por_user_id === userId) return;
     const incoming = await buildIncoming(llamada);
     const group = isGroupCall(incoming.miembros);

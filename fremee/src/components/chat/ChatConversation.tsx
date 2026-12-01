@@ -470,7 +470,7 @@ export function ChatConversation({
       .maybeSingle()
       .then(({ data, error }) => {
         if (!error && data) {
-          const row = data as { id: number; room_name: string; tipo: "audio" | "video" };
+          const row = data;
           setOngoingCall({ id: row.id, room_name: row.room_name, tipo: row.tipo });
         }
       });
