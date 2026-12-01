@@ -19,6 +19,9 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/no-unnecessary-type-assertion": "error",
       "@typescript-eslint/prefer-as-const": "error",
       "@typescript-eslint/switch-exhaustiveness-check": "error",
+      // Cargar datos o reiniciar estado al entrar en un efecto es un patrón válido en muchas pantallas;
+      // se deja como aviso (visible, sin bloquear) y se corrige al tocar cada archivo.
+      "react-hooks/set-state-in-effect": "warn",
     },
   },
   // Override default ignores of eslint-config-next.
