@@ -11,7 +11,7 @@ import { protectScreen } from "@/lib/screen-privacy";
 import type { TicketCodeFormat } from "@/lib/ticket-barcode";
 import {
   AlertCircle, BedDouble, Bus, ChevronLeft, ChevronRight, FileText, MapPin,
-  Plane, Plus, QrCode, RefreshCw, Ship, Ticket as TicketIcon, Train, Trash2, Pencil, Upload,
+  Plane, Plus, QrCode, RefreshCw, Ship, Ticket as TicketIcon, Train, Trash2, Pencil,
 } from "lucide-react";
 import { BOOK, PaperGuilloche } from "@/components/profile/passport/Libreta";
 import { ticketFlightInfo, type TicketFlight } from "@/components/wallet/ticket-flight";
@@ -245,13 +245,11 @@ export function TicketRow({ t, selected, now = new Date(), onSelect }: { t: Tick
 
 /* ---------------- billete abierto ---------------- */
 
-export function TicketDetail({ t, now, isDesktop, sourceUrl, onBack, onOpenPlan, onEdit, onDelete, onAddQr }: {
+export function TicketDetail({ t, now, isDesktop, sourceUrl, onBack, onOpenPlan, onEdit, onDelete }: {
   t: Ticket; now: Date; isDesktop: boolean;
   /** URL firmada de la imagen o PDF original, si existe. */
   sourceUrl?: { url: string; isPdf: boolean } | null;
   onBack?: () => void; onOpenPlan: (planId: string) => void; onEdit?: () => void; onDelete: () => void;
-  /** Abre la subida de PDF o captura para este billete. */
-  onAddQr: () => void;
 }) {
   const width = isDesktop ? 560 : 358;
   const secondary = `inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-2)] px-4 text-sm font-semibold ${FOCUS}`;
@@ -279,19 +277,7 @@ export function TicketDetail({ t, now, isDesktop, sourceUrl, onBack, onOpenPlan,
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={sourceUrl.url} alt="Billete original con su código" className="mx-auto max-h-[420px] w-full object-contain" />
     </section>
-  ) : t.status === "usado" ? null : (
-    <section aria-label="Sin código QR"
-      className={`flex rounded-[10px] border-[1.5px] border-dashed border-[var(--border-strong)] p-5 ${isDesktop ? "items-center gap-4" : "flex-col items-start gap-3"}`}>
-      <span aria-hidden className="grid h-12 w-12 shrink-0 place-content-center rounded-lg bg-[var(--surface-2)] text-[var(--text-secondary)]"><QrCode size={24} /></span>
-      <div className="flex flex-1 flex-col gap-0.5">
-        <span className="text-base font-semibold">Este billete no tiene QR</span>
-        <span className={`text-sm ${T2}`}>Sube el PDF o una captura y lo añadimos para enseñarlo en la puerta.</span>
-      </div>
-      <button type="button" onClick={onAddQr} className={`${secondary} ${isDesktop ? "" : "w-full"}`}>
-        <Upload size={18} aria-hidden />Añadir QR o PDF
-      </button>
-    </section>
-  );
+  ) : null;
 
   const actions = (
     <div className={`flex items-center gap-2 ${isDesktop ? "" : "flex-wrap"}`}>

@@ -302,18 +302,6 @@ export async function deleteTicketEndpoint(ticketId: string): Promise<void> {
   await deleteTicketSourceFiles(paths);
 }
 
-const SOURCE_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
-
-export async function uploadTicketSourceEndpoint(file: File, userId: string): Promise<string> {
-  const ext = SOURCE_EXT[file.type];
-  if (!ext) throw new Error("Tipo de archivo no permitido");
-  const supabase = createBrowserSupabaseClient();
-  const path = `tickets/${userId}/${crypto.randomUUID()}.${ext}`;
-  const { error } = await supabase.storage.from(TICKET_BUCKET).upload(path, file, { upsert: false, contentType: file.type });
-  if (error) throw error;
-  return path;
-}
-
 /** URL temporal para ver el archivo original: 5 minutos. */
 export async function getTicketSourceSignedUrl(path: string): Promise<string> {
   const supabase = createBrowserSupabaseClient();

@@ -13,10 +13,10 @@ import {
   type Ticket, type TicketKind,
 } from "@/components/wallet/WalletUI";
 import { createBrowserSupabaseClient } from "@/services/supabase/client";
-import { readTicketBarcode, type TicketCode } from "@/lib/ticket-barcode";
+import type { TicketCode } from "@/lib/ticket-barcode";
 import { fetchPlansByIds, fetchUserRelatedPlans } from "@/services/api/endpoints/plans.endpoint";
 import {
-  createTicketEndpoint, deleteTicketEndpoint, deleteTicketSourceFiles, getTicketCodeEndpoint, getTicketSourceSignedUrl, listTicketsEndpoint, setTicketCodeEndpoint, updateTicketEndpoint, uploadTicketSourceEndpoint,
+  createTicketEndpoint, deleteTicketEndpoint, deleteTicketSourceFiles, getTicketCodeEndpoint, getTicketSourceSignedUrl, listTicketsEndpoint, setTicketCodeEndpoint, updateTicketEndpoint,
   type PlanTicket, type TicketType,
 } from "@/services/api/endpoints/wallet.endpoint";
 
@@ -237,30 +237,6 @@ function WalletPageContent() {
     setSelected(null);
     await load();
   }
-  /** Añade un PDF o una captura a un billete que ya existe. */
-  function addSource(ticketId: string) {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/*,application/pdf";
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      try {
-        const { data: { user } } = await createBrowserSupabaseClient().auth.getUser();
-        if (!user) return;
-        const path = await uploadTicketSourceEndpoint(file, user.id);
-        const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-        await updateTicketEndpoint(ticketId, isPdf ? { source_pdf_url: path } : { source_image_url: path });
-        // una captura con código lo sustituye; un PDF, o una captura sin código legible, deja el que había
-        const code = isPdf ? null : await readTicketBarcode(file);
-        if (code) { await saveCode(ticketId, code); dropCode(ticketId); }
-        await load();
-      } catch {
-        setState("error");
-      }
-    };
-    input.click();
-  }
   const openPlan = (id: string) => router.push(`/plans/${id}`);
 
   async function confirmDelete() {
@@ -367,7 +343,7 @@ function WalletPageContent() {
                   </div>
 
                   {isDesktop && sel && (
-                    <TicketDetail t={sel} now={now} isDesktop sourceUrl={sourceUrl} onOpenPlan={openPlan} onEdit={() => void openEdit(sel.id)} onDelete={() => setDeleting(sel.id)} onAddQr={() => addSource(sel.id)} />
+                    <TicketDetail t={sel} now={now} isDesktop sourceUrl={sourceUrl} onOpenPlan={openPlan} onEdit={() => void openEdit(sel.id)} onDelete={() => setDeleting(sel.id)} />
                   )}
                 </div>
               </>
@@ -383,7 +359,7 @@ function WalletPageContent() {
         </button>
       )}
       {!isDesktop && sel && (
-        <TicketDetail t={sel} now={now} isDesktop={false} sourceUrl={sourceUrl} onBack={() => setSelected(null)} onOpenPlan={openPlan} onEdit={() => void openEdit(sel.id)} onDelete={() => setDeleting(sel.id)} onAddQr={() => addSource(sel.id)} />
+        <TicketDetail t={sel} now={now} isDesktop={false} sourceUrl={sourceUrl} onBack={() => setSelected(null)} onOpenPlan={openPlan} onEdit={() => void openEdit(sel.id)} onDelete={() => setDeleting(sel.id)} />
       )}
       {form && (
         <TicketForm
