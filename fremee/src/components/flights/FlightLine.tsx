@@ -328,6 +328,7 @@ export function FlightLine({ flight, chatId, initialOpen = false }: {  flight: F
         ) : (
           <div className="relative">{head}</div>
         )}
+        {(state === "scheduled" || state === "delayed") && <div className="pb-2 pl-[56px] pr-4"><WatchRow flight={flight} /></div>}
 
         {/* Desplegar con grid 0fr → 1fr: anima la altura sin medirla. Siempre montado para que también se anime al plegar. */}
         {canExpand && (
