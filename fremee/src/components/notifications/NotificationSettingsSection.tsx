@@ -347,6 +347,7 @@ export function NotificationSettingsSection({ disabled: parentDisabled }: { disa
             trip_starting_24h: viajes.trip_starting_24h,
             trip_starting_1h: viajes.trip_starting_1h,
             trip_completed: viajes.trip_completed,
+            flight_alerts: viajes.flight_alerts,
           })}
           onToggle={toggleCategory("viajes")}
           values={viajes}
@@ -363,6 +364,7 @@ export function NotificationSettingsSection({ disabled: parentDisabled }: { disa
             { key: "trip_starting_24h", label: "Recordatorio 24h antes" },
             { key: "trip_starting_1h", label: "Recordatorio 1h antes" },
             { key: "trip_completed", label: "Resumen al terminar el viaje", description: "Enviado al día siguiente" },
+            { key: "flight_alerts", label: "Avisos de vuelos", description: "Los de tus amistades y los tuyos" },
           ]}
         </CategorySection>
 
