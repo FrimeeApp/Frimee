@@ -257,7 +257,7 @@ Lo siguiente que tengo pensado es completar los vuelos de amistades con los retr
 
 # CUÁNTO COSTARÍA ABRIRLA
 
-Hoy Frimee no cobra nada. Lo que cuesta dinero cada vez que se usa tiene un cupo diario pequeño, por ejemplo cinco consultas al asistente, para que no llegue una factura por sorpresa, y los vuelos con estado real tendrán el mismo problema. Si se abriera a cualquier persona harían falta suscripciones, que de momento son solo una idea y no están programadas.
+A día de hoy usar Frimee es gratis. El problema es que algunas cosas cuestan dinero cada vez que alguien las usa, así que tienen un límite al día, por ejemplo cinco preguntas al asistente, para no llevarnos un susto con la factura, y con el estado de los vuelos pasará lo mismo. Si algún día se abre a cualquier persona harán falta suscripciones, que de momento son solo una idea y no están programadas.
 
 Organizar el viaje, chatear, llevar los gastos y guardar los billetes a mano seguiría siendo gratis, y se pagaría por usar más lo que cuesta dinero, como el asistente, la lectura automática de billetes, el estado y los avisos de los vuelos o las llamadas. Habría planes para una persona, que le sirven en cualquier sitio, y planes para un viaje, que paga uno de sus miembros y aprovecha todo el grupo.
 
@@ -269,7 +269,7 @@ Organizar el viaje, chatear, llevar los gastos y guardar los billetes a mano seg
 | Grupo | unos 13 € al mes | Un viaje de hasta unas 8 personas, con un cupo que comparten |
 | Grupo grande | unos 20 € al mes | Un viaje de hasta unas 20 personas |
 
-Son cifras para hacerse una idea y no una oferta. Salen de estimar entre 100 y 150 € de gastos fijos al mes, lo que cobran por uso los servicios externos, el 21 % de IVA, alrededor de un 15 % de comisión de las tiendas de aplicaciones y suponer que pagaría una de cada veinticinco personas. No hay consumos reales medidos, así que podrían cambiar bastante.
+Estos precios son una orientación y no hay nada a la venta. Para llegar a ellos he calculado que mantener la aplicación abierta costaría entre 100 y 150 € fijos al mes, le he sumado lo que cobra cada servicio externo por usarlo y he contado con el 21 % de IVA y con el 15 %, más o menos, que se quedan las tiendas de aplicaciones. También he supuesto que pagaría una de cada veinticinco personas. Como todavía no he medido cuánto se gasta de verdad, las cifras pueden cambiar bastante.
 
 ---
 
