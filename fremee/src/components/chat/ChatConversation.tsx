@@ -2682,6 +2682,13 @@ export function ChatConversation({
       const loaded = loadedReal.find((m) => m.id === h.id);
       const mo = loaded ? parseMoment(loaded.texto) : null;
       if (mo?.type === "propuesta" && mo.estado === "descartada") continue;
+      // Proponer al grupo: abierta o aprobada cuentan; rechazada, empate o retirada ya no (estado en vivo).
+      if (mo?.type === "propuesta_grupo") {
+        const v = proposals.views.get(mo.proposal_id);
+        if (v && (v.row.estado === "rechazada" || v.row.estado === "empate" || v.row.estado === "retirada")) continue;
+        rulerMarks.push({ kind: "hito", id: h.id, ord: h.ord, label: v?.moment.titulo ?? h.titulo ?? "Propuesta al grupo", decided: v ? v.row.estado === "aprobada" : h.estado === "decidido" });
+        continue;
+      }
       // Closed without votes: not a milestone (po-sistema), as in fn_chat_indice.
       if (mo?.type === "poll" && mo.resultado === "sin_votos") continue;
       const decided = mo?.type === "poll" ? pollDecided(mo) : mo?.type === "propuesta" ? mo.estado === "aceptada" : h.estado === "decidido";
@@ -2700,6 +2707,10 @@ export function ChatConversation({
       const mo = parseMoment(m.texto);
       if (mo?.type === "poll") { if (mo.resultado !== "sin_votos") rulerMarks.push({ kind: "hito", id: m.id, ord, label: mo.question, decided: pollDecided(mo) }); }
       else if (mo?.type === "propuesta" && mo.estado !== "descartada") rulerMarks.push({ kind: "hito", id: m.id, ord, label: mo.titulo, decided: mo.estado === "aceptada" });
+      else if (mo?.type === "propuesta_grupo") {
+        const v = proposals.views.get(mo.proposal_id);
+        if (!v || v.row.estado === "abierta" || v.row.estado === "aprobada") rulerMarks.push({ kind: "hito", id: m.id, ord, label: v?.moment.titulo ?? "Propuesta al grupo", decided: v?.row.estado === "aprobada" });
+      }
       else if (mo?.type === "hito_plan") rulerMarks.push({ kind: "hito", id: m.id, ord, label: mo.titulo, decided: true });
       else if (mo?.type === "plan_creado") rulerMarks.push({ kind: "hito", id: m.id, ord, label: `Plan creado: ${mo.titulo}`, decided: true });
     });
