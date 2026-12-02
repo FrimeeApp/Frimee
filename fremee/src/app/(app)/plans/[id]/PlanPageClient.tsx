@@ -1366,6 +1366,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                 {/* Left column — itinerary */}
                 <div className="flex-1 min-w-0">
                   <Itinerary
+                    planId={plan.id}
                     model={itinerary}
                     finished={isPast}
                     canEdit={canAdd}

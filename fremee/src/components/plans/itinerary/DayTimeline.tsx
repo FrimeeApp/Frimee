@@ -9,6 +9,9 @@ import { formatCompactRouteDistance, formatCompactRouteDuration } from "@/lib/ro
 import { ACTIVITY_TYPE_OPTIONS, TRANSPORT_LLEGADA, TRANSPORT_MAP } from "@/app/(app)/plans/[id]/_components/AddSubplanSheet";
 import { activityDone, hhmm, spanPill, spanRangeText, startsInMinutes, type Span } from "./itineraryModel";
 import { NowLine } from "./parts";
+import { WhoGoesBadge } from "@/components/plans/participants/WhoGoes";
+import { goingIds } from "@/components/plans/participants/participantsModel";
+import type { WhoGoesPerson } from "@/lib/who-goes";
 
 type Props = {
   items: SubplanRow[];
@@ -23,6 +26,9 @@ type Props = {
   showNowLine: boolean;
   now: Date;
   addLabel: string;
+  /** Miembros del plan y tú: para «Van 6» y «Tú no vas». */
+  people?: WhoGoesPerson[];
+  meId?: string | null;
   editingTransporteId: number | null;
   onEditTransporte: (subplanId: number | null) => void;
   onTransporteChange: (subplanId: number, transporte: string | null) => void;
@@ -39,9 +45,10 @@ function TypeIcon({ tipo, className }: { tipo: string; className?: string }) {
 
 /** One day's activities on the hour line, with the travel legs between them. */
 export function DayTimeline({
-  items, spans, readOnly, canEdit, live, pastDay, showNowLine, now, addLabel,
+  items, spans, readOnly, canEdit, live, pastDay, showNowLine, now, addLabel, people = [], meId,
   editingTransporteId, onEditTransporte, onTransporteChange, onEdit, onAdd,
 }: Props) {
+  const memberIds = people.map((p) => p.id);
   // Days already lived keep the pencil but not «Añadir actividad».
   const showAdd = !readOnly && canEdit && !pastDay;
   // The «Ahora» line goes before the first activity still to start.
@@ -68,6 +75,9 @@ export function DayTimeline({
         const connectorWazeUrl = routeDestination ? buildWazeDirectionsUrl(routeDestination) : "";
         const hasTravelMeta = !!(nextItem?.duracion_viaje || nextItem?.distancia_viaje);
         const span = spans.get(s.id);
+        // Quién va: si no vas, el nodo pasa a anillo gris (la marca no depende solo del color: lleva «Tú no vas»).
+        const goingList = goingIds(s, memberIds);
+        const notMine = Boolean(meId) && memberIds.includes(meId!) && !goingList.includes(meId!);
         const done = (live || pastDay) && activityDone(s, now);
         const soon = s.id === soonId ? startsInMinutes(s, now) : null;
 
@@ -105,8 +115,8 @@ export function DayTimeline({
                       <TypeIcon tipo={s.tipo} className="size-[14px]" />
                     </div>
                   ) : (
-                    <div className="relative z-10 mt-[2px] flex h-[24px] w-[24px] items-center justify-center rounded-full border-[2px] border-primary-token bg-app">
-                      <div className="h-[8px] w-[8px] rounded-full bg-primary-token" />
+                    <div className={`relative z-10 mt-[2px] flex h-[24px] w-[24px] items-center justify-center rounded-full border-[2px] bg-app ${notMine ? "border-[var(--border-strong)]" : "border-primary-token"}`}>
+                      {!notMine && <div className="h-[8px] w-[8px] rounded-full bg-primary-token" />}
                     </div>
                   )}
                 </div>
@@ -150,6 +160,11 @@ export function DayTimeline({
                     <p className="mt-[2px] text-body-sm font-[var(--fw-semibold)] text-primary-token">Empieza en {soon} min</p>
                   )}
                   {s.descripcion && <p className="mt-[2px] line-clamp-2 text-body-sm text-muted">{s.descripcion}</p>}
+                  {people.length >= 2 && (
+                    <div className="mt-[6px]">
+                      <WhoGoesBadge people={people} value={goingList} meId={meId} />
+                    </div>
+                  )}
                   {s.ubicacion_nombre && !s.ubicacion_fin_nombre && (
                     <p className="mt-[4px] flex items-center gap-[4px] text-body-sm text-muted">
                       <MapPin className="size-[13px] shrink-0" aria-hidden />
