@@ -184,7 +184,7 @@ export function tripRangeLabel(inicio: string, fin: string): string {
 }
 
 export type ProposeDraft =
-  | { objeto: "actividad"; tipo: GroupProposalTipo; titulo: string; dia: string; hora: string; sitio: string }
+  | { objeto: "actividad"; tipo: GroupProposalTipo; titulo: string; dia: string; hora: string; sitio: string; lat?: number | null; lng?: number | null }
   | { objeto: "fechas"; tipo: "todos"; inicio: string; fin: string }
   | { objeto: "nombre"; tipo: "todos"; nombre: string };
 

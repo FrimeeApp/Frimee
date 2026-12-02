@@ -112,6 +112,7 @@ import {
   Smile, Pin, Camera, Send as LucideSend, PlusCircle, Mic,
   File, Video, Music, BarChart2, Edit, ChevronLeft, Users,
   Phone, Download, X, Sparkles, MapPin, Receipt, CalendarDays, CalendarPlus, Info, Image as ImageIcon,
+  Vote,
 } from "lucide-react";
 
 /** What the pinned bar says for a message without text (chat-19): a small icon and what it is. */
@@ -2843,7 +2844,7 @@ export function ChatConversation({
             if (d.objeto === "actividad") {
               const h = d.hora || "10:00";
               const ini = new Date(`${d.dia}T${h}:00`);
-              payload = { titulo: d.titulo, inicio_at: ini.toISOString(), fin_at: new Date(ini.getTime() + 3_600_000).toISOString(), lugar: d.sitio };
+              payload = { titulo: d.titulo, inicio_at: ini.toISOString(), fin_at: new Date(ini.getTime() + 3_600_000).toISOString(), lugar: d.sitio, lat: d.lat ?? null, lng: d.lng ?? null };
             } else if (d.objeto === "fechas") {
               payload = {
                 inicio_at: new Date(`${d.inicio}T${hora(planInfo.inicio_at)}:00`).toISOString(),
@@ -4097,6 +4098,7 @@ export function ChatConversation({
                             { icon: <PollIcon className="size-[18px]" />, label: "Encuesta", color: "text-green-400", onClick: () => { setShowAttachMenu(false); setShowPollCreator(true); } },
                             { icon: <MapPin className="size-[18px]" />, label: "Ubicación", color: "text-[var(--chat-accent-text)]", onClick: () => { setShowAttachMenu(false); setAttachSheet("lugar"); } },
                             ...(planId ? [{ icon: <Receipt className="size-[18px]" />, label: "Gasto", color: "text-[var(--chat-accent-text)]", onClick: () => { setShowAttachMenu(false); setAttachSheet("gasto"); } }] : []),
+                            ...(planId && canProposeToGroup(chat.miembros.length) ? [{ icon: <Vote className="size-[18px]" />, label: "Proponer al grupo", color: "text-[var(--chat-accent-text)]", onClick: () => { setShowAttachMenu(false); setProposeError(null); setProposeFrom({ msg: null }); } }] : []),
                             // Inviting only makes sense outside the plan's own chat.
                             ...(!planId ? [{ icon: <CalendarDays className="size-[18px]" />, label: "Invitar a un plan", color: "text-[var(--chat-accent-text)]", onClick: () => { setShowAttachMenu(false); setAttachSheet("plan"); } }] : []),
                           ].map(({ icon, label, color, onClick }) => (

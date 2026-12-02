@@ -3,6 +3,9 @@
 import { useId, useState } from "react";
 import { AlertCircle, CalendarDays, Info, Lock, Mountain, Type } from "lucide-react";
 import { Sheet, sheetField, sheetLabel, sheetPrimaryButton } from "./Sheet";
+import LocationAutocomplete, { type Coords } from "@/components/plans/LocationAutocomplete";
+import { TimePicker } from "@/components/ui/TimePicker";
+import { DatePickerField } from "@/components/ui/DatePickerField";
 import {
   canProposeToGroup, tripDays, tripRangeLabel, validateDraft,
   type GroupProposalObjeto, type GroupProposalTipo, type ProposeDraft,
@@ -93,6 +96,7 @@ export function ProposeSheet({
   const [dia, setDia] = useState(initial?.dia ?? days[0]?.value ?? "");
   const [hora, setHora] = useState(initial?.hora ?? "");
   const [sitio, setSitio] = useState(initial?.sitio ?? "");
+  const [coords, setCoords] = useState<Coords | null>(null);
   const [inicio, setInicio] = useState(current.inicio.slice(0, 10));
   const [fin, setFin] = useState(current.fin.slice(0, 10));
   const [nombre, setNombre] = useState("");
@@ -107,7 +111,7 @@ export function ProposeSheet({
   const sug = (k: Suggested) => suggested.includes(k) && !touched.has(k);
 
   const draft: ProposeDraft =
-    objeto === "actividad" ? { objeto, tipo, titulo: titulo.trim(), dia, hora, sitio: sitio.trim() }
+    objeto === "actividad" ? { objeto, tipo, titulo: titulo.trim(), dia, hora, sitio: sitio.trim(), lat: coords?.lat ?? null, lng: coords?.lng ?? null }
     : objeto === "fechas" ? { objeto, tipo: "todos", inicio, fin }
     : { objeto, tipo: "todos", nombre: nombre.trim() };
   const invalid = validateDraft(draft, current);
@@ -173,12 +177,22 @@ export function ProposeSheet({
               </div>
               <div>
                 <label htmlFor={ids.hora} className={sheetLabel}>Hora{sug("hora") && <SugTag />}</label>
-                <input id={ids.hora} type="time" className={`${sheetField} tabular-nums`} value={hora} onChange={(e) => { setHora(e.target.value); touch("hora"); }} />
+                <TimePicker
+                  label="Hora" variant="box" value={hora} suggested={sug("hora") ? initial?.hora ?? null : null}
+                  subtitle={days.find((d) => d.value === dia)?.label}
+                  onChange={(v) => { setHora(v); touch("hora"); }}
+                />
               </div>
             </div>
             <div>
               <label htmlFor={ids.sitio} className={sheetLabel}>Sitio <span className="font-normal">· opcional</span>{sug("sitio") && <SugTag />}</label>
-              <input id={ids.sitio} className={sheetField} value={sitio} maxLength={120} onChange={(e) => { setSitio(e.target.value); touch("sitio"); }} />
+              <div className={`${sheetField} flex items-center`}>
+                <LocationAutocomplete
+                  value={sitio} placeholder="Busca un sitio" dropdownVariant="surface"
+                  className="h-[42px] w-full min-w-0 bg-transparent text-[15px] text-app outline-none placeholder:text-muted"
+                  onChange={(v, c) => { setSitio(v); setCoords(c ?? null); touch("sitio"); }}
+                />
+              </div>
             </div>
           </div>
           <div className="mt-[16px] border-t border-app pt-[14px]">
@@ -204,11 +218,11 @@ export function ProposeSheet({
             <div className="grid grid-cols-2 gap-[12px]">
               <div>
                 <label htmlFor={ids.inicio} className="mb-[4px] block text-[12px] text-muted">Ida</label>
-                <input id={ids.inicio} type="date" className={`${sheetField} tabular-nums`} value={inicio} onChange={(e) => setInicio(e.target.value)} />
+                <div className={`${sheetField} flex items-center tabular-nums`}><DatePickerField value={inicio} onChange={(v) => { setInicio(v); if (fin && v > fin) setFin(v); }} /></div>
               </div>
               <div>
                 <label htmlFor={ids.fin} className="mb-[4px] block text-[12px] text-muted">Vuelta</label>
-                <input id={ids.fin} type="date" min={inicio} className={`${sheetField} tabular-nums`} value={fin} onChange={(e) => setFin(e.target.value)} />
+                <div className={`${sheetField} flex items-center tabular-nums`}><DatePickerField value={fin} onChange={setFin} /></div>
               </div>
             </div>
           </fieldset>
