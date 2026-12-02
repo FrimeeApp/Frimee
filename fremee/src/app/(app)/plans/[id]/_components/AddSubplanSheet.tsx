@@ -20,6 +20,9 @@ import { DiscardChangesDialog } from "@/components/ui/DiscardChangesDialog";
 import { Wizard, WizardSection, WizardSummary } from "@/components/ui/Wizard";
 import { useToast } from "@/components/ui/Toaster";
 import { itineraryDayId } from "@/components/plans/itinerary/Itinerary";
+import { useAuth } from "@/providers/AuthProvider";
+import { WhoGoes, WhoGoesBadge } from "@/components/plans/participants/WhoGoes";
+import { usePlanPeople } from "@/components/plans/participants/usePlanPeople";
 
 // ── Transport & activity constants ────────────────────────────────────────────
 
@@ -294,6 +297,12 @@ export function AddSubplanSheet({
   const [deleteGastos,       setDeleteGastos]       = useState(false);
   const [step,               setStep]               = useState(1);
   const [error,              setError]              = useState<string | null>(null);
+  // Quién va: null = todos los miembros del plan (el modo por defecto; los miembros nuevos entran solos).
+  const { user } = useAuth();
+  const { people, status: peopleStatus, reload: reloadPeople } = usePlanPeople(planId);
+  const [participantes,      setParticipantes]      = useState<string[] | null>(null);
+  const allIds = useMemo(() => people.map((p) => p.id), [people]);
+  const whoGoesValue = participantes ?? allIds;
 
   // A place read from a chat message has only a name: find it on Google Places (biased to the trip's
   // destination) and fill the first result in. It stays editable; if nothing is found, the name stays.
@@ -440,7 +449,11 @@ export function AddSubplanSheet({
         await updateSubplan({ subplanId: initialSubplan.id, ...apiInput });
         saved = { ...initialSubplan, ...normalized, ruta_polyline: null, duracion_viaje: null, distancia_viaje: null };
       } else {
-        const newId = await createSubplan({ planId, ...apiInput });
+        const newId = await createSubplan({
+          planId, ...apiInput,
+          // Con todos marcados no se manda lista: la actividad queda en «todos» y los miembros nuevos entran solos.
+          ...(participantes ? { participantes } : {}),
+        });
         saved = {
           id: newId, plan_id: planId, parent_subplan_id: null,
           ...normalized,
@@ -449,7 +462,8 @@ export function AddSubplanSheet({
           orden: 0, estado: "ACTIVO",
           creado_por_user_id: "", created_at: new Date().toISOString(),
           // Hasta que se recargue la lista, «todos» con la lista vacía se lee como «van todos».
-          participantes_modo: "todos", participantes: [],
+          participantes_modo: participantes ? "elegidos" : "todos",
+          participantes: participantes ? participantes.map((user_id) => ({ user_id, estado: "PARTICIPA" as const })) : [],
         };
       }
       onSaved(saved, initialSubplan ?? undefined);
@@ -734,6 +748,18 @@ export function AddSubplanSheet({
             <>
               <h2 className="wz-title" tabIndex={-1}>Últimos detalles</h2>
               <WizardSummary items={summary} />
+              {!isEditing && (
+                <WhoGoes
+                  people={people}
+                  value={whoGoesValue}
+                  onChange={(ids) => setParticipantes(ids.length === allIds.length ? null : ids)}
+                  meId={user?.id}
+                  meNote="Creas la actividad"
+                  status={peopleStatus}
+                  onRetry={reloadPeople}
+                  activityTitle={titulo.trim() || undefined}
+                />
+              )}
               <WizardSection title="Descripción" optional />
               <div className="wz-fld">
                 <textarea
@@ -767,6 +793,9 @@ export function AddSubplanSheet({
                   <div className="min-w-0 flex-1">
                     <div className="wz-ell text-[15px] font-semibold">{titulo.trim()}</div>
                     {lugarMain && <div className="wz-tm wz-ell">{[lugarMain, splitPlace(ubicacion).secondary.split(",")[0]].filter(Boolean).join(" · ")}</div>}
+                    {!isEditing && peopleStatus === "ready" && (
+                      <div className="mt-1"><WhoGoesBadge people={people} value={whoGoesValue} meId={user?.id} ring="var(--wg-sheet)" /></div>
+                    )}
                     {transporte && hayActividadEseDia && (
                       <div className="wz-tm mt-1 flex items-center gap-1"><transporte.Icon className="size-[13px]" aria-hidden />{transporte.label}</div>
                     )}
