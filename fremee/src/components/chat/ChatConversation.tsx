@@ -2986,7 +2986,6 @@ export function ChatConversation({
         const mo = parseMoment(m.texto);
         const status: "thinking" | "ready" | "failed" =
           addPanel.ctx?.status === "loading" ? "thinking" : prefill ? "ready" : reading.has(m.id) ? "thinking" : "failed";
-        const personas = isDirectChat ? `2 · ${otherName} y tú` : `${chat.miembros.length} · todo el grupo`;
         return (
           <AddToPlanPanel
             status={status}
@@ -2994,7 +2993,6 @@ export function ChatConversation({
             suggested={mo?.type !== "lugar" && mo?.type !== "tarjeta" && mo?.type !== "poll"}
             plan={planId && planInfo ? { id: planId, titulo: planInfo.titulo, inicio_at: planInfo.inicio_at, fin_at: planInfo.fin_at, ubicacion_nombre: planInfo.ubicacion_nombre } : null}
             currentUserId={currentUserId}
-            personas={personas}
             anchor={addPanel.anchor}
             onClose={() => setAddPanel(null)}
             onAdd={async (v) => {

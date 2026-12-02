@@ -84,7 +84,7 @@ const Skel = ({ w }: { w: string }) => <span aria-hidden className="skel-live bl
 const fieldCls = "h-[40px] w-full min-w-0 bg-transparent text-[15px] text-app outline-none placeholder:text-muted";
 
 export function AddToPlanPanel({
-  status, prefill, suggested, plan, currentUserId, personas, anchor, onClose, onAdd, onMoreOptions, onCreatePlan, onPropose,
+  status, prefill, suggested, plan, currentUserId, anchor, onClose, onAdd, onMoreOptions, onCreatePlan, onPropose,
 }: {
   /** thinking: @frimee is still reading; ready: there is data; failed: it found nothing to use. */
   status: "thinking" | "ready" | "failed";
@@ -95,7 +95,6 @@ export function AddToPlanPanel({
   plan: PanelPlan | null;
   currentUserId: string;
   /** Informative for now: «4 · todo el grupo», «2 · Ana y tú». */
-  personas: string;
   /** Desktop: over the message's bar (x = its right edge, y = its top). */
   anchor: { x: number; y: number } | null;
   onClose: () => void;
@@ -301,7 +300,6 @@ export function AddToPlanPanel({
               : durMin > 0 && <span className="shrink-0 text-[12px] text-muted">{durTxt(durMin)}</span>}
           </div>
         )}</Row>
-        <Row label="Personas">{waiting ? <Skel w="45%" /> : <span className="text-[15px]">{personas}</span>}</Row>
         <Row label="Plan">
           {plans === null ? <Skel w="50%" /> : plans.length === 0 ? (
             <span className="text-[13px] text-muted">No tienes planes por delante que administres.</span>
