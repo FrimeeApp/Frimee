@@ -23,7 +23,9 @@ import { itineraryDayId } from "@/components/plans/itinerary/Itinerary";
 import { useAuth } from "@/providers/AuthProvider";
 import { WhoGoes, WhoGoesBadge } from "@/components/plans/participants/WhoGoes";
 import { OverlapNotice } from "@/components/plans/participants/OverlapNotice";
-import { fetchSolapesEndpoint } from "@/services/api/endpoints/participantes.endpoint";
+import { fetchSolapesEndpoint, setParticipanteEndpoint } from "@/services/api/endpoints/participantes.endpoint";
+import { ParticipantsSection, participantsErrorText, type ParticipantsExpenses } from "@/components/plans/participants/ParticipantsSection";
+import { goingIds } from "@/components/plans/participants/participantsModel";
 import { relevantConflicts, type WhoGoesConflict } from "@/lib/who-goes";
 import { usePlanPeople } from "@/components/plans/participants/usePlanPeople";
 
@@ -234,11 +236,18 @@ export type AddSheetProps = {
   initialUbicacion?: { nombre: string; lat?: number; lng?: number; buscar?: string };
   initialDate?: string;
   initialSubplan?: SubplanRow | null;
+  /** Para «Quién va» al editar: solo un admin añade o quita a otras personas. */
+  isAdmin?: boolean;
+  /** Gastos de esta actividad, para el aviso al salir. */
+  activityExpenses?: ParticipantsExpenses;
+  /** Tras apuntarse, salir, añadir o quitar: que el plan recargue la lista de actividades. */
+  onParticipantsChanged?: () => void;
 };
 
 export function AddSubplanSheet({
   planId, planStartDate, planEndDate, planTitle, subplanes,
   onClose, onSaved, onDeleted, gastosCount = 0, initialTitulo, initialHora, initialTipo, initialUbicacion, initialDate, initialSubplan,
+  isAdmin = false, activityExpenses, onParticipantsChanged,
 }: AddSheetProps) {
   const { isClosing, requestClose } = useModalCloseAnimation(onClose);
   const { toast } = useToast();
@@ -306,6 +315,11 @@ export function AddSubplanSheet({
   const [participantes,      setParticipantes]      = useState<string[] | null>(null);
   const allIds = useMemo(() => people.map((p) => p.id), [people]);
   const whoGoesValue = participantes ?? allIds;
+  // Al editar: quién va ahora (lo que ya había, más lo que se cambie desde esta sección).
+  const [goingOverride, setGoingOverride] = useState<string[] | null>(null);
+  const [partBusy, setPartBusy] = useState(false);
+  const [partError, setPartError] = useState<string | null>(null);
+  const goingNow = goingOverride ?? (initialSubplan ? goingIds(initialSubplan, allIds) : allIds);
   // Solapes: a quién de los que van ya le coincide otra actividad a esa hora. Solo avisa, nunca bloquea.
   const [solapes, setSolapes] = useState<WhoGoesConflict[]>([]);
 
@@ -419,6 +433,34 @@ export function AddSubplanSheet({
     return () => { cancelled = true; clearTimeout(timer); };
   }, [planId, solapeInicio, solapeFin, solapePersonas, initialSubplan?.id]);
   const solapesVisibles = solapeInicio ? relevantConflicts(solapes, new Set(whoGoesValue)) : [];
+  const changeParticipants = async (kind: "join" | "leave" | "add" | "remove", ids: string[]) => {
+    if (!initialSubplan || !user) return;
+    setPartBusy(true);
+    setPartError(null);
+    let next = goingNow;
+    let recalculated = 0;
+    try {
+      for (const id of ids) {
+        const va = kind === "join" || kind === "add";
+        const res = await setParticipanteEndpoint(initialSubplan.id, id, va);
+        recalculated += res.gastos.filter((g) => g.resultado === "recalculado").length;
+        next = va ? [...new Set([...next, id])] : next.filter((x) => x !== id);
+      }
+      setGoingOverride(next);
+      onParticipantsChanged?.();
+      const nombre = initialSubplan.titulo;
+      const msg =
+        kind === "join" ? `Te has apuntado a ${nombre}`
+        : kind === "leave" ? `Has salido de ${nombre}`
+        : kind === "add" ? `Has añadido a ${ids.length} ${ids.length === 1 ? "persona" : "personas"} a ${nombre}`
+        : `Has quitado a una persona de ${nombre}`;
+      toast(recalculated > 0 ? `${msg}. Se ha recalculado el reparto de ${recalculated} ${recalculated === 1 ? "gasto" : "gastos"}.` : msg, "success");
+    } catch {
+      setPartError(participantsErrorText(kind, people.find((p) => p.id === ids[0])?.nombre.split(" ")[0]));
+    } finally {
+      setPartBusy(false);
+    }
+  };
   const canStep1 = tipo != null && titulo.trim().length > 0;
   const canStep2 = !finAntesQueInicio && !horasIncompletas;
 
@@ -777,6 +819,23 @@ export function AddSubplanSheet({
                   status={peopleStatus}
                   onRetry={reloadPeople}
                   activityTitle={titulo.trim() || undefined}
+                />
+              )}
+              {isEditing && initialSubplan && user && peopleStatus === "ready" && (
+                <ParticipantsSection
+                  people={people}
+                  going={goingNow}
+                  meId={user.id}
+                  isAdmin={isAdmin}
+                  mode={initialSubplan.participantes_modo}
+                  activityTitle={initialSubplan.titulo}
+                  expenses={activityExpenses}
+                  busy={partBusy}
+                  error={partError}
+                  onJoin={() => void changeParticipants("join", [user.id])}
+                  onLeave={() => void changeParticipants("leave", [user.id])}
+                  onAdd={isAdmin ? (ids) => void changeParticipants("add", ids) : undefined}
+                  onRemove={isAdmin ? (id) => void changeParticipants("remove", [id]) : undefined}
                 />
               )}
               {solapesVisibles.length > 0 && <OverlapNotice className="mt-3" conflicts={solapesVisibles} people={people} meId={user?.id} />}

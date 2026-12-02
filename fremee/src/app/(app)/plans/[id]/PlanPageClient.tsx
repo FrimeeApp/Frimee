@@ -37,6 +37,7 @@ import { BudgetSheet } from "./_components/BudgetBits";
 import { GastosPdfModal } from "./_components/GastosPdfModal";
 import type { PdfInput } from "@/lib/gastos-pdf";
 import { AddSubplanSheet, TRANSPORT_MAP, type AddSheetProps } from "./_components/AddSubplanSheet";
+import type { ParticipantsExpenses } from "@/components/plans/participants/ParticipantsSection";
 import { isoDateOnly, groupByDay, normalizeDateKey, summarizeRecipients, getOccupiedIntervals, timeToMin, mergeIntervals, type Interval } from "./_components/plan-utils";
 import { useModalCloseAnimation } from "@/hooks/useModalCloseAnimation";
 import { CloseButton } from "@/components/ui/IconButton";
@@ -461,6 +462,22 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     void syncPlanWidget(user.id);
   }, [user?.id, plan?.id]);
 
+  /** Los gastos de una actividad, para el aviso al salir de ella. */
+  const activityExpensesOf = (subplanId: number): ParticipantsExpenses | undefined => {
+    const rows = gastos.filter((g) => g.subplan_id === subplanId && g.estado === "CONFIRMADO");
+    if (rows.length === 0) return undefined;
+    const payers = [...new Set(rows.map((g) => g.pagado_por_user_id))];
+    const payerName = (rows[0].pagado_por_nombre ?? rows[0].pagado_por_username ?? "").trim().split(/\s+/)[0];
+    const myShare = rows.reduce((sum, g) => sum + (g.partes ?? []).filter((p) => p.user_id === user?.id).reduce((a, p) => a + Number(p.importe), 0), 0);
+    return {
+      count: rows.length,
+      total: rows.reduce((sum, g) => sum + Number(g.total), 0),
+      currency: rows[0].moneda,
+      paidBy: payers.length === 1 && payerName ? payerName : "quien pagó",
+      myShare: myShare > 0 ? myShare : undefined,
+    };
+  };
+
   const expenseSummary = useMemo(() => {
     const confirmedExpenses = gastos.filter((gasto) => gasto.estado === "CONFIRMADO");
     const currency = confirmedExpenses[0]?.moneda ?? "EUR";
@@ -858,6 +875,13 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     const channel = supabase
       .channel(createRealtimeTopic("subplan-changes", planId))
       .on("postgres_changes", { event: "*", schema: "public", table: "subplan", filter: `plan_id=eq.${planId}` }, () => {
+        clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(() => {
+          fetchSubplanes(planId).then(applyLoadedSubplanes).catch(console.error);
+        }, 300);
+      })
+      // Quién va a cada actividad (la tabla no lleva plan_id: solo llegan las filas de tus planes, por la RLS).
+      .on("postgres_changes", { event: "*", schema: "public", table: "subplan_usuarios" }, () => {
         clearTimeout(reloadTimer);
         reloadTimer = setTimeout(() => {
           fetchSubplanes(planId).then(applyLoadedSubplanes).catch(console.error);
@@ -1683,6 +1707,9 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
           onSaved={handleSubplanSaved}
           onDeleted={handleSubplanDeleted}
           gastosCount={editingSubplan ? gastos.filter((g) => g.subplan_id === editingSubplan.id).length : 0}
+          isAdmin={isAdmin}
+          activityExpenses={editingSubplan ? activityExpensesOf(editingSubplan.id) : undefined}
+          onParticipantsChanged={() => { fetchSubplanes(plan.id).then(applyLoadedSubplanes).catch(console.error); }}
           initialTitulo={addSheetInitialTitulo}
           initialDate={addSheetInitialDate}
           initialHora={addSheetInitialHora}
