@@ -104,7 +104,7 @@ export function byLine(tipo: GroupProposalTipo, proposerId: string, proposerName
 
 /** Etiqueta sobre la tarjeta (el tipo, en texto: no depende del color ni de la marca). */
 export function typeLabel(tipo: GroupProposalTipo, objeto: GroupProposalObjeto): string {
-  if (tipo === "abierta") return "Actividad abierta · se apunta quien quiera";
+  if (tipo === "abierta") return "Actividad abierta";
   if (objeto === "fechas") return "Para todos · cambiar las fechas";
   if (objeto === "nombre") return "Para todos · cambiar el nombre";
   return "Para todos · decide el grupo";

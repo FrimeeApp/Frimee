@@ -51,7 +51,7 @@ test("cabecera y etiqueta de tipo", () => {
   assert.equal(byLine("abierta", "l", "Lucía Martín", ME), "Lucía la propone");
   assert.equal(byLine("todos", "a", "Ana López", ME), "Ana propone");
   assert.equal(byLine("todos", "t", "Cayetano", ME), "Tú propones");
-  assert.equal(typeLabel("abierta", "actividad"), "Actividad abierta · se apunta quien quiera");
+  assert.equal(typeLabel("abierta", "actividad"), "Actividad abierta");
   assert.equal(typeLabel("todos", "actividad"), "Para todos · decide el grupo");
   assert.equal(typeLabel("todos", "fechas"), "Para todos · cambiar las fechas");
   assert.equal(typeLabel("todos", "nombre"), "Para todos · cambiar el nombre");
