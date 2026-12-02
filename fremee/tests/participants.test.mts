@@ -1,6 +1,6 @@
 // npm run test:participantes
 import assert from "node:assert/strict";
-import { canEditParticipant, goesMe, goingIds, isGoing, saidNo } from "../src/components/plans/participants/participantsModel.ts";
+import { canEditParticipant, goesMe, goingIds, isGoing, saidNo, sharesPeople } from "../src/components/plans/participants/participantsModel.ts";
 
 const ids = ["t", "a", "c", "d", "l", "m", "s", "p"];
 const ya = (go: string[]) => ({ participantes_modo: "elegidos" as const, participantes: go.map((user_id) => ({ user_id, estado: "PARTICIPA" as const })) });
@@ -23,5 +23,12 @@ assert.equal(goesMe({ participantes_modo: "todos", participantes: [] }, "t"), tr
 assert.equal(goesMe(ya(["a"]), "t"), false, "elegidos sin mí: no voy");
 assert.equal(goesMe(ya(["t"]), "t"), true, "elegidos conmigo: voy");
 assert.equal(goesMe({ participantes_modo: "todos", participantes: [{ user_id: "t", estado: "RECHAZADO" }] }, "t"), false, "dije que no");
+
+const todos = { participantes_modo: "todos" as const, participantes: [] };
+assert.equal(sharesPeople(todos, todos), true, "dos de todos: se conectan");
+assert.equal(sharesPeople(ya(["a", "c"]), ya(["c", "d"])), true, "comparten a c");
+assert.equal(sharesPeople(ya(["t"]), ya(["a", "c", "d", "l", "m", "s", "p"])), false, "uno solo y otros siete: no se conectan");
+assert.equal(sharesPeople(todos, ya(["t"])), true, "todos y uno: comparten a ese uno");
+assert.equal(sharesPeople(todos, { participantes_modo: "elegidos", participantes: [{ user_id: "t", estado: "RECHAZADO" }] }), false, "nadie va a la segunda");
 
 console.log("participantes: ok");

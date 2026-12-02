@@ -11,6 +11,7 @@ import { createBrowserSupabaseClient } from "@/services/supabase/client";
 import { buildInternalApiUrl } from "@/config/external";
 import { formatCompactRouteDistance, formatCompactRouteDuration } from "@/lib/route-formatters";
 import RouteMapLoader from "@/components/plans/RouteMapLoader";
+import { sharesPeople } from "@/components/plans/participants/participantsModel";
 
 type Props = {
   subplanes: SubplanRow[];
@@ -560,6 +561,9 @@ export default function DayRouteMap({
         if (!from || !to) continue;
 
         const fromSubplan = daySubplanes[points[i].subplanIdx];
+        // Entre dos actividades sin nadie en común no hay trayecto que dibujar (los marcadores se quedan).
+        const toSubplan = daySubplanes[points[i + 1].subplanIdx];
+        if (fromSubplan && toSubplan && fromSubplan.id !== toSubplan.id && !sharesPeople(fromSubplan, toSubplan)) continue;
         const isArcSegment = TIPOS_TRANSPORTE.includes(fromSubplan?.tipo) && points[i + 1]?.isDestination;
 
         if (isArcSegment) {

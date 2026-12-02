@@ -39,6 +39,7 @@ import type { PdfInput } from "@/lib/gastos-pdf";
 import { AddSubplanSheet, TRANSPORT_MAP, type AddSheetProps } from "./_components/AddSubplanSheet";
 import type { ParticipantsExpenses } from "@/components/plans/participants/ParticipantsSection";
 import { setParticipanteEndpoint } from "@/services/api/endpoints/participantes.endpoint";
+import { sharesPeople } from "@/components/plans/participants/participantsModel";
 import { isoDateOnly, groupByDay, normalizeDateKey, summarizeRecipients, getOccupiedIntervals, timeToMin, mergeIntervals, type Interval } from "./_components/plan-utils";
 import { useModalCloseAnimation } from "@/hooks/useModalCloseAnimation";
 import { CloseButton } from "@/components/ui/IconButton";
@@ -837,8 +838,9 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
   const missingLegs = useMemo(() => {
     if (!subplanesReady) return [];
     const openDayItems = [...openDays].map((key) => itinerary.days.get(key)?.starts ?? []).filter((items) => items.length > 0);
-    return findMissingLegs(openDayItems.map((items) => items.map((s) => ({
+    return findMissingLegs(openDayItems.map((items) => items.map((s, i) => ({
       id: s.id,
+      sharesWithPrev: i === 0 || sharesPeople(items[i - 1], s),
       isTransport: TIPOS_TRANSPORTE.includes(s.tipo),
       transporte: s.transporte_llegada,
       hasLeg: Boolean(s.duracion_viaje || s.distancia_viaje),

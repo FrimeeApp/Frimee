@@ -31,6 +31,24 @@ export function saidNo(participantes: ParticipanteRow[], userId: string): boolea
   return participantes.some((p) => p.user_id === userId && p.estado === "RECHAZADO");
 }
 
+/**
+ * ¿Hay alguien que vaya a las dos actividades? Solo entonces tiene sentido un trayecto entre ellas: si una la hacen
+ * unas personas y la otra otras, no hay nadie que vaya de una a otra. «Todos» sin lista (anterior al relleno) = todo el mundo.
+ */
+export function sharesPeople(a: WithParticipants, b: WithParticipants): boolean {
+  const going = (x: WithParticipants) =>
+    x.participantes_modo === "todos" && x.participantes.length === 0
+      ? null
+      : new Set(x.participantes.filter((p) => p.estado === "PARTICIPA").map((p) => p.user_id));
+  const ga = going(a);
+  const gb = going(b);
+  if (!ga && !gb) return true;
+  if (!ga) return (gb as Set<string>).size > 0;
+  if (!gb) return ga.size > 0;
+  for (const id of ga) if (gb.has(id)) return true;
+  return false;
+}
+
 /** Quién puede cambiar la lista de otra persona: solo un admin del plan. A uno mismo, cualquiera del plan. */
 export function canEditParticipant(targetId: string, meId: string | null | undefined, isAdmin: boolean): boolean {
   if (!meId) return false;

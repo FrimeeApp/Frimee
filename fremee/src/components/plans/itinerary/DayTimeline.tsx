@@ -10,7 +10,7 @@ import { ACTIVITY_TYPE_OPTIONS, TRANSPORT_LLEGADA, TRANSPORT_MAP } from "@/app/(
 import { activityDone, hhmm, spanPill, spanRangeText, startsInMinutes, type Span } from "./itineraryModel";
 import { NowLine } from "./parts";
 import { WhoGoesBadge } from "@/components/plans/participants/WhoGoes";
-import { goingIds } from "@/components/plans/participants/participantsModel";
+import { goingIds, sharesPeople } from "@/components/plans/participants/participantsModel";
 import type { WhoGoesPerson } from "@/lib/who-goes";
 
 type Props = {
@@ -89,6 +89,8 @@ export function DayTimeline({
         const connectorWazeUrl = routeDestination && byRoad ? buildWazeDirectionsUrl(routeDestination) : "";
         const hasTravelMeta = !!(nextItem?.duracion_viaje || nextItem?.distancia_viaje);
         const span = spans.get(s.id);
+        // Sin nadie que vaya de una a otra no hay trayecto: ni «¿Cómo llegas?» ni línea en el mapa.
+        const connected = !nextItem || sharesPeople(s, nextItem);
         // Quién va: si no vas, el nodo pasa a anillo gris (la marca no depende solo del color: lleva «Tú no vas»).
         const goingList = goingIds(s, memberIds);
         const notMine = Boolean(meId) && memberIds.includes(meId!) && !goingList.includes(meId!);
@@ -212,8 +214,18 @@ export function DayTimeline({
                 </div>
               </div>
 
+              {/* Sin gente en común: solo se sigue la línea del tiempo, sin trayecto */}
+              {nextItem && !connected && (
+                <div className="relative flex gap-0 pb-[var(--space-3)]">
+                  <div className={TIME_COL} />
+                  <div className="relative flex h-[20px] w-[28px] shrink-0 justify-center">
+                    <div className="absolute left-1/2 top-0 bottom-[-12px] w-[1.5px] -translate-x-1/2 bg-[var(--border)]" />
+                  </div>
+                </div>
+              )}
+
               {/* Transport connector between activities */}
-              {nextItem && (
+              {nextItem && connected && (
                 <div className="relative flex gap-0 pb-[var(--space-4)]">
                   <div className={TIME_COL} />
                   <div className="relative flex w-[28px] shrink-0 items-center justify-center">
