@@ -13,7 +13,7 @@ import {
 } from "@/services/api/endpoints/subplanes.endpoint";
 import { loadGoogleMapsScript } from "@/lib/googleMaps";
 import LocationAutocomplete, { type Coords } from "@/components/plans/LocationAutocomplete";
-import { isoDateOnly, timeToMin, getOccupiedIntervals } from "./plan-utils";
+import { isoDateOnly, timeToMin } from "./plan-utils";
 import { useModalCloseAnimation } from "@/hooks/useModalCloseAnimation";
 import { TimePicker } from "@/components/ui/TimePicker";
 import { DiscardChangesDialog } from "@/components/ui/DiscardChangesDialog";
@@ -22,6 +22,9 @@ import { useToast } from "@/components/ui/Toaster";
 import { itineraryDayId } from "@/components/plans/itinerary/Itinerary";
 import { useAuth } from "@/providers/AuthProvider";
 import { WhoGoes, WhoGoesBadge } from "@/components/plans/participants/WhoGoes";
+import { OverlapNotice } from "@/components/plans/participants/OverlapNotice";
+import { fetchSolapesEndpoint } from "@/services/api/endpoints/participantes.endpoint";
+import { relevantConflicts, type WhoGoesConflict } from "@/lib/who-goes";
 import { usePlanPeople } from "@/components/plans/participants/usePlanPeople";
 
 // ── Transport & activity constants ────────────────────────────────────────────
@@ -303,6 +306,8 @@ export function AddSubplanSheet({
   const [participantes,      setParticipantes]      = useState<string[] | null>(null);
   const allIds = useMemo(() => people.map((p) => p.id), [people]);
   const whoGoesValue = participantes ?? allIds;
+  // Solapes: a quién de los que van ya le coincide otra actividad a esa hora. Solo avisa, nunca bloquea.
+  const [solapes, setSolapes] = useState<WhoGoesConflict[]>([]);
 
   // A place read from a chat message has only a name: find it on Google Places (biased to the trip's
   // destination) and fill the first result in. It stays editable; if nothing is found, the name stays.
@@ -391,22 +396,35 @@ export function AddSubplanSheet({
     setEsperandoFin(false);
   };
 
-  const occupiedIntervals = getOccupiedIntervals(subplanes.filter((s) => s.id !== initialSubplan?.id), fecha);
+  const solapeValido = !sinHora && !finAntesQueInicio && !horasIncompletas && peopleStatus === "ready" && whoGoesValue.length > 0;
+  const solapeInicio = solapeValido ? new Date(`${fecha}T${clampedHoraInicio}:00`).toISOString() : "";
+  const solapeFin = solapeValido ? new Date(`${efectivaFechaFin}T${clampedHoraFin}:00`).toISOString() : "";
+  const solapePersonas = whoGoesValue.join(",");
+  useEffect(() => {
+    if (!solapeInicio || !solapeFin) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      fetchSolapesEndpoint({
+        planId, inicioAt: solapeInicio, finAt: solapeFin,
+        userIds: solapePersonas ? solapePersonas.split(",") : undefined,
+        excluirSubplanId: initialSubplan?.id ?? null,
+      })
+        .then((rows) => {
+          if (cancelled) return;
+          const fmt = (iso: string) => new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", hour12: false });
+          setSolapes(rows.map((r) => ({ personId: r.user_id, actividad: r.titulo, horas: `${fmt(r.inicio_at)} – ${fmt(r.fin_at)}`, subplanId: r.subplan_id })));
+        })
+        .catch(() => { if (!cancelled) setSolapes([]); }); // el aviso es solo informativo: si falla, no se enseña
+    }, 400);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [planId, solapeInicio, solapeFin, solapePersonas, initialSubplan?.id]);
+  const solapesVisibles = solapeInicio ? relevantConflicts(solapes, new Set(whoGoesValue)) : [];
   const canStep1 = tipo != null && titulo.trim().length > 0;
   const canStep2 = !finAntesQueInicio && !horasIncompletas;
 
   const handleSubmit = async () => {
     if (saving || !tipo || !canStep1 || !canStep2) return;
     if (fecha < minDate || fecha > maxDate || efectivaFechaFin > maxDate) { setError("La actividad tiene que estar dentro de las fechas del plan."); setStep(2); return; }
-    if (!sinHora && occupiedIntervals.length > 0 && efectivaFechaFin === fecha) {
-      const newFrom = timeToMin(clampedHoraInicio);
-      const newTo   = timeToMin(clampedHoraFin);
-      if (occupiedIntervals.some((b) => newFrom < b.to && newTo > b.from)) {
-        setError("Este horario se solapa con una actividad existente o su tiempo de viaje.");
-        setStep(2);
-        return;
-      }
-    }
 
     setSaving(true);
     setSaveError(null);
@@ -741,6 +759,7 @@ export function AddSubplanSheet({
                 <p className="wz-tm mt-2">{fechaFin ? `Termina el ${fechaCorta(fechaFin)} · dura ${duracion}` : `Dura ${duracion}`}</p>
               )}
               {error && <p role="alert" className="wz-aviso">{error}</p>}
+              {solapesVisibles.length > 0 && <OverlapNotice className="mt-3" conflicts={solapesVisibles} people={people} meId={user?.id} />}
             </>
           )}
 
@@ -760,6 +779,7 @@ export function AddSubplanSheet({
                   activityTitle={titulo.trim() || undefined}
                 />
               )}
+              {solapesVisibles.length > 0 && <OverlapNotice className="mt-3" conflicts={solapesVisibles} people={people} meId={user?.id} />}
               <WizardSection title="Descripción" optional />
               <div className="wz-fld">
                 <textarea
