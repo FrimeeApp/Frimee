@@ -513,8 +513,12 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
 
     const participantIds = new Set<string>();
     confirmedExpenses.forEach((gasto) => {
-      participantIds.add(gasto.pagado_por_user_id);
-      gasto.partes?.forEach((parte) => participantIds.add(parte.user_id));
+      // Las partes solo guardan a quienes NO pagaron. Quien pagó participa si le queda algo más que el redondeo
+      // (si salió de la actividad antes de que acabara, solo le quedan céntimos): así «Entre los N» cuenta a quien reparte de verdad.
+      const partes = gasto.partes ?? [];
+      const paidShare = Number(gasto.total) - partes.reduce((sum, parte) => sum + Number(parte.importe), 0);
+      if (partes.length === 0 || paidShare > 0.01 * (partes.length + 1)) participantIds.add(gasto.pagado_por_user_id);
+      partes.forEach((parte) => participantIds.add(parte.user_id));
     });
 
     const categoriesMap = new Map<
