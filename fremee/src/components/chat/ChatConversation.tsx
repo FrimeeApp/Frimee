@@ -3263,7 +3263,7 @@ export function ChatConversation({
               // Desktop action bar (board d-acciones): on hover, or with the keyboard focus (:focus-visible,
               // so a click never leaves it showing). Inside the row, 4 px from its top, so it never covers the
               // message above. Mine: 8 px left of the block, at its top (on the right it would cover it).
-              const barBesideBlock = isMe && moment?.type !== "poll" && moment?.type !== "gasto";
+              const barBesideBlock = isMe && moment?.type !== "poll" && moment?.type !== "gasto" && moment?.type !== "propuesta_grupo";
               const menuOpenHere = contextMenu?.msg.id === msg.id;
               const hoverBar = !isBot && msg.id > 0 && moment?.type !== "eliminado" ? (
                 <div
