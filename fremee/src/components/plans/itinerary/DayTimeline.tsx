@@ -174,7 +174,8 @@ export function DayTimeline({
                   {s.descripcion && <p className="mt-[2px] line-clamp-2 text-body-sm text-muted">{s.descripcion}</p>}
                   {people.length >= 2 && (
                     <div className="mt-[6px] flex flex-wrap items-center gap-x-3">
-                      <WhoGoesBadge people={people} value={goingList} meId={meId} />
+                      {/* Con el botón «Apuntarme» delante, «Tú no vas» sobra. */}
+                      <WhoGoesBadge people={people} value={goingList} meId={meId} hideNotGoing={Boolean(notMine && onJoin && !readOnly && !pastDay)} />
                       {notMine && onJoin && !readOnly && !pastDay && (
                         <button
                           type="button" className="wg wg-tbtn" style={{ minHeight: 32 }}

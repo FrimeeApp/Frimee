@@ -361,8 +361,8 @@ function AvatarFor({ person }: { person: WhoGoesPerson }) {
  * En un plan de una persona no pinta nada.
  */
 export function WhoGoesBadge({
-  people, value, meId, size = 22, ring = "var(--bg)",
-}: { people: WhoGoesPerson[]; value: string[]; meId?: string | null; size?: number; ring?: string }) {
+  people, value, meId, size = 22, ring = "var(--bg)", hideNotGoing = false,
+}: { people: WhoGoesPerson[]; value: string[]; meId?: string | null; size?: number; ring?: string; hideNotGoing?: boolean }) {
   const selected = new Set(value);
   if (people.length < 2) return null;
   const going = orderPeople(people.filter((p) => selected.has(p.id)), meId);
@@ -372,7 +372,7 @@ export function WhoGoesBadge({
     <span className="wg wg-badge">
       {going.length > 0 && <AvatarStack people={going} max={4} size={size} ring={ring} label={label} />}
       <span>{goingCountLabel(people, selected, meId)}</span>
-      {meId && !selected.has(meId) && <span className="wg-notgoing">Tú no vas</span>}
+      {!hideNotGoing && meId && !selected.has(meId) && <span className="wg-notgoing">Tú no vas</span>}
     </span>
   );
 }
