@@ -1130,12 +1130,13 @@ export function ChatConversation({
   /** La línea de una sugerencia ya resuelta: «Lucía la propuso al grupo · abierta». */
   const suggestionLine = (p: ProposalMoment): string | null => {
     if (p.estado === "pendiente") return null;
-    const who = p.resuelta_por === currentUserId ? "Tú" : p.resuelta_por_nombre ?? "Alguien";
-    if (p.estado === "aceptada") return `${who} la añadió al plan`;
+    const mine = p.resuelta_por === currentUserId;
+    const who = p.resuelta_por_nombre ?? "Alguien";
+    if (p.estado === "aceptada") return mine ? "La añadiste al plan" : `${who} la añadió al plan`;
     if (p.resultado?.startsWith("propuesta_al_grupo:")) {
-      return `${p.resuelta_por === currentUserId ? "Tú la propusiste" : `${who} la propuso`} al grupo · ${p.resultado.endsWith("abierta") ? "abierta" : "con votación"}`;
+      return `${mine ? "La propusiste" : `${who} la propuso`} al grupo · ${p.resultado.endsWith("abierta") ? "abierta" : "con votación"}`;
     }
-    return `${who} dijo que ahora no`;
+    return mine ? "Dijiste que ahora no" : `${who} dijo que ahora no`;
   };
 
   /** «Abierta» o «Para todos» en la sugerencia de @frimee: abre la hoja con sus datos y el tipo elegido. */
