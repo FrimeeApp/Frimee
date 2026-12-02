@@ -716,6 +716,21 @@ export async function silenciarChatEndpoint(chatId: string, silenciado: boolean)
   if (error) throw error;
 }
 
+/** «Frimee sugiere planes» of a plan's chat: on by default (chat.frimee_sugiere_planes, migration 2.86). */
+export async function getFrimeeSugiereEndpoint(chatId: string): Promise<boolean> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.from("chat").select("frimee_sugiere_planes").eq("id", chatId).maybeSingle();
+  if (error) throw error;
+  return (data as { frimee_sugiere_planes?: boolean } | null)?.frimee_sugiere_planes ?? true;
+}
+
+/** Only an admin of the plan can change it. */
+export async function setFrimeeSugiereEndpoint(chatId: string, on: boolean): Promise<void> {
+  const supabase = createBrowserSupabaseClient();
+  const { error } = await supabase.rpc("fn_chat_sugerencias_set", { p_chat_id: chatId, p_on: on });
+  if (error) throw error;
+}
+
 /** «Vaciar el chat»: only for me; the others keep everything. */
 export async function vaciarChatEndpoint(chatId: string): Promise<void> {
   const supabase = createBrowserSupabaseClient();
