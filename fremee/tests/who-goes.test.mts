@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  filterPeople, goingCountLabel, listNames, orderPeople, overlapHeadline, relevantConflicts,
+  filterPeople, goingCountLabel, groupConflicts, listNames, orderPeople, overlapHeadline, relevantConflicts,
   validateWhoGoes, whoGoesDetail, whoGoesSummary, type WhoGoesPerson,
 } from "../src/lib/who-goes.ts";
 
@@ -64,6 +64,21 @@ test("validación: al menos una persona", () => {
   assert.equal(validateWhoGoes([]), "Marca al menos a una persona. Una actividad sin nadie no puede guardarse.");
 });
 
+test("solape: se agrupa por actividad", () => {
+  const c = [
+    { personId: "a", actividad: "Cena", subplanId: 1, horas: "21:00 – 23:00" },
+    { personId: "d", actividad: "Cena", subplanId: 1, horas: "21:00 – 23:00" },
+    { personId: "a", actividad: "Copas", subplanId: 2, horas: "23:00 – 00:30" },
+  ];
+  const g = groupConflicts(c);
+  assert.equal(g.length, 2);
+  assert.deepEqual(g[0].personIds, ["a", "d"]);
+  assert.deepEqual(g[1].personIds, ["a"]);
+  assert.equal(overlapHeadline(c, PLAN, ME), "Ana y Dani ya tienen otras cosas a esa hora");
+  assert.equal(overlapHeadline(c.slice(0, 2), PLAN, ME), "Ana y Dani ya tienen Cena a esa hora");
+  assert.equal(overlapHeadline([c[0]], PLAN, ME), "Ana ya tiene Cena a esa hora");
+});
+
 test("solape: solo cuenta quien va y el titular se resume", () => {
   const conflicts = [
     { personId: "a", actividad: "Cena en La Latina" },
@@ -74,6 +89,6 @@ test("solape: solo cuenta quien va y el titular se resume", () => {
   assert.equal(overlapHeadline([], PLAN, ME), null);
   assert.equal(overlapHeadline(relevantConflicts(conflicts, sel("a", "t")), PLAN, ME), "Ana ya tiene Cena en La Latina a esa hora");
   assert.equal(overlapHeadline([{ personId: "t", actividad: "Cena en La Latina" }], PLAN, ME), "Tú ya tienes Cena en La Latina a esa hora");
-  assert.equal(overlapHeadline(relevantConflicts(conflicts, sel("a", "d")), PLAN, ME), "Ana y Dani ya tienen otras cosas a esa hora");
+  assert.equal(overlapHeadline(relevantConflicts(conflicts, sel("a", "d")), PLAN, ME), "Ana y Dani ya tienen Cena en La Latina a esa hora");
   assert.equal(overlapHeadline(conflicts, PLAN, ME), "Ana, Dani y 2 más ya tienen otras cosas a esa hora");
 });

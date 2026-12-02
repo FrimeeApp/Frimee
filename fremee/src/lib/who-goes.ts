@@ -124,23 +124,40 @@ export function relevantConflicts(conflicts: WhoGoesConflict[], selected: Readon
   return conflicts.filter((c) => selected.has(c.personId));
 }
 
+/** Una actividad con las personas a las que se les pisa: «Cena en La Latina» → Ana, Dani. */
+export type ConflictGroup = { key: string; actividad: string; horas?: string; subplanId?: number; personIds: string[] };
+
+/** Agrupa los solapes por actividad (una fila por actividad, con todas las personas a las que se les pisa). */
+export function groupConflicts(conflicts: WhoGoesConflict[]): ConflictGroup[] {
+  const groups = new Map<string, ConflictGroup>();
+  for (const c of conflicts) {
+    const key = c.subplanId != null ? `s${c.subplanId}` : `t${c.actividad}`;
+    const g = groups.get(key) ?? { key, actividad: c.actividad, horas: c.horas, subplanId: c.subplanId, personIds: [] };
+    if (!g.personIds.includes(c.personId)) g.personIds.push(c.personId);
+    groups.set(key, g);
+  }
+  return [...groups.values()];
+}
+
 /**
  * Titular de la banda ámbar de solape.
  * «Ana ya tiene Cena en La Latina a esa hora» · «Tú ya tienes …» · «Ana y Dani ya tienen otras cosas a esa hora»
  * · «Ana, Dani y 2 más ya tienen otras cosas a esa hora». null si no hay solape.
  */
 export function overlapHeadline(conflicts: WhoGoesConflict[], people: WhoGoesPerson[], meId?: string | null): string | null {
-  const byPerson = new Map<string, WhoGoesConflict>();
-  for (const c of conflicts) if (!byPerson.has(c.personId)) byPerson.set(c.personId, c);
-  const ids = [...byPerson.keys()];
-  if (ids.length === 0) return null;
+  const groups = groupConflicts(conflicts);
+  if (groups.length === 0) return null;
   const persona = (id: string) => people.find((p) => p.id === id);
-  if (ids.length === 1) {
-    const c = byPerson.get(ids[0])!;
-    if (ids[0] === meId) return `Tú ya tienes ${c.actividad} a esa hora`;
-    return `${firstName(persona(ids[0])?.nombre ?? "Alguien")} ya tiene ${c.actividad} a esa hora`;
-  }
+  const ids = [...new Set(groups.flatMap((g) => g.personIds))];
   const names = orderPeople(ids.map((id) => persona(id) ?? { id, nombre: "Alguien" }), meId).map((p) => displayName(p, meId));
   const who = names.length <= 2 ? listNames(names) : `${names.slice(0, 2).join(", ")} y ${names.length - 2} más`;
+  if (groups.length === 1) {
+    // Una sola actividad, para una o varias personas.
+    if (ids.length === 1) {
+      return ids[0] === meId ? `Tú ya tienes ${groups[0].actividad} a esa hora` : `${who} ya tiene ${groups[0].actividad} a esa hora`;
+    }
+    return `${who} ya tienen ${groups[0].actividad} a esa hora`;
+  }
+  if (ids.length === 1) return ids[0] === meId ? "Tú ya tienes otras cosas a esa hora" : `${who} ya tiene otras cosas a esa hora`;
   return `${who} ya tienen otras cosas a esa hora`;
 }
