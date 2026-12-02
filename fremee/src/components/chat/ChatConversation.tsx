@@ -3007,10 +3007,14 @@ export function ChatConversation({
               setAddedToast({ planId: v.planId, planTitulo: mark?.type === "hito_plan" ? mark.plan_titulo ?? "el plan" : "el plan", mensajeId: r.mensaje_id });
             }}
             onCreatePlan={planId ? undefined : (g) => { setAddPanel(null); setCreatePlan({ guarda: g }); }}
-            onPropose={planId && canProposeToGroup(chat.miembros.length) && mo?.type !== "poll" ? (v) => {
-              setAddPanel(null);
-              setProposeError(null);
-              setProposeFrom({ msg: m, initial: { titulo: v.titulo, dia: v.fecha, hora: v.hora, sitio: v.lugar } });
+            onPropose={planId && canProposeToGroup(chat.miembros.length) && mo?.type !== "poll" ? async (tipoPropuesta, v) => {
+              // Con lo que ya tiene el panel: sin volver a rellenar nada.
+              const r = await crearPropuestaEndpoint({
+                planId, chatId: chat.chat_id, tipo: tipoPropuesta, objeto: "actividad",
+                payload: { titulo: v.titulo, tipo: v.tipo, inicio_at: v.inicio, fin_at: v.fin, lugar: v.ubicacionNombre, lat: v.lat, lng: v.lng },
+              });
+              showMyServerMessage(r.mensaje_id, r.texto);
+              void proposals.reload();
             } : undefined}
             onMoreOptions={(targetId, p: PanelPrefill) => {
               setAddPanel(null);
