@@ -331,26 +331,29 @@ export function AddToPlanPanel({
       {error && <p role="alert" className="mt-[10px] text-[13px] text-[var(--chat-missed)]">{error}</p>}
 
       <div className="mt-[14px] flex gap-[8px]">
-        {onPropose && (
+        {onPropose ? (
           <button type="button" disabled={!titulo.trim() || busy}
             onClick={() => onPropose({ titulo: titulo.trim(), fecha: dia || undefined, hora: hasHora ? hora : undefined, tipo, lugar: sitio.trim() || undefined, lat: coords?.lat, lng: coords?.lng })}
-            className="flex h-[44px] flex-1 items-center justify-center rounded-[8px] border border-[var(--border-strong,var(--border))] px-[16px] text-[15px] font-[var(--fw-semibold)] text-app transition-colors hover:bg-[var(--surface-2)] disabled:text-muted">
+            className="flex h-[44px] flex-1 items-center justify-center rounded-[8px] bg-[var(--primary)] px-[16px] text-[15px] font-[var(--fw-semibold)] text-[var(--bg)] transition-opacity hover:opacity-90 disabled:bg-[var(--surface-2)] disabled:text-muted">
             Proponer al grupo
           </button>
-        )}
-        <button type="button" disabled={!valid || busy} onClick={() => void add()}
-          className="flex h-[44px] flex-1 items-center justify-center rounded-[8px] bg-[var(--primary)] px-[16px] text-[15px] font-[var(--fw-semibold)] text-[var(--bg)] transition-opacity hover:opacity-90 disabled:bg-[var(--surface-2)] disabled:text-muted">
-          {busy ? "Añadiendo…" : onPropose ? "Añadir directo" : "Añadir al plan"}
-        </button>
-      </div>
-      <div className="mt-[2px] flex items-center justify-between">
-        <button type="button" onClick={onClose} className="min-h-[44px] text-[14px] font-[var(--fw-semibold)] text-muted">Cancelar</button>
-        {target && (
-          <button type="button" className="min-h-[44px] text-[14px] font-[var(--fw-semibold)] text-primary-token"
-            onClick={() => onMoreOptions(target.id, { titulo, fecha: dia || undefined, hora: hora || undefined, tipo, lugar: sitio || undefined, lat: coords?.lat, lng: coords?.lng })}>
-            Más opciones en Planes
+        ) : (
+          <button type="button" disabled={!valid || busy} onClick={() => void add()}
+            className="flex h-[44px] flex-1 items-center justify-center rounded-[8px] bg-[var(--primary)] px-[16px] text-[15px] font-[var(--fw-semibold)] text-[var(--bg)] transition-opacity hover:opacity-90 disabled:bg-[var(--surface-2)] disabled:text-muted">
+            {busy ? "Añadiendo…" : "Añadir al plan"}
           </button>
         )}
+      </div>
+      <div className="mt-[2px] flex items-center justify-between gap-[8px]">
+        <button type="button" onClick={onClose} className="min-h-[44px] text-[14px] font-[var(--fw-semibold)] text-muted">Cancelar</button>
+        <div className="flex items-center gap-[16px]">
+          {target && (
+            <button type="button" className="min-h-[44px] text-[14px] font-[var(--fw-semibold)] text-primary-token"
+              onClick={() => onMoreOptions(target.id, { titulo, fecha: dia || undefined, hora: hora || undefined, tipo, lugar: sitio || undefined, lat: coords?.lat, lng: coords?.lng })}>
+              Más opciones en Planes
+            </button>
+          )}
+        </div>
       </div>
     </>
   );
