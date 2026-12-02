@@ -49,6 +49,40 @@ export function sharesPeople(a: WithParticipants, b: WithParticipants): boolean 
   return false;
 }
 
+/** Quién va a una actividad: null = todo el mundo («todos» sin lista, anterior al relleno). */
+function peopleOf(x: WithParticipants): Set<string> | null {
+  return x.participantes_modo === "todos" && x.participantes.length === 0
+    ? null
+    : new Set(x.participantes.filter((p) => p.estado === "PARTICIPA").map((p) => p.user_id));
+}
+
+/**
+ * Trayectos del día, en el orden de las paradas: cada persona hace su recorrido y un trayecto une dos paradas si alguien
+ * va de una a otra sin pasar antes por otra parada. Devuelve pares de posiciones [desde, hasta].
+ *   Torre (7 personas) · Festival (solo tú) · Restelo (todos) → Festival→Restelo y Torre→Restelo, pero no Torre→Festival.
+ * Dos paradas de la misma actividad (un vuelo y su destino) se unen siempre que sean seguidas.
+ */
+export function connectionEdges(items: (WithParticipants & { id: number })[]): [number, number][] {
+  const sets = items.map(peopleOf);
+  const known = new Set<string>();
+  for (const s of sets) if (s) s.forEach((id) => known.add(id));
+  // «Todo el mundo» = los conocidos más «el resto»: así quitar a unos pocos nunca deja el conjunto vacío.
+  const asSet = (s: Set<string> | null) => s ?? new Set([...known, "*"]);
+  const edges: [number, number][] = [];
+  for (let j = 1; j < items.length; j++) {
+    for (let i = j - 1; i >= 0; i--) {
+      if (items[i].id === items[j].id) {
+        if (i === j - 1) edges.push([i, j]);
+        continue;
+      }
+      const candidates = new Set([...asSet(sets[i])].filter((id) => asSet(sets[j]).has(id)));
+      for (let k = i + 1; k < j && candidates.size > 0; k++) asSet(sets[k]).forEach((id) => candidates.delete(id));
+      if (candidates.size > 0) edges.push([i, j]);
+    }
+  }
+  return edges;
+}
+
 /** Quién puede cambiar la lista de otra persona: solo un admin del plan. A uno mismo, cualquiera del plan. */
 export function canEditParticipant(targetId: string, meId: string | null | undefined, isAdmin: boolean): boolean {
   if (!meId) return false;

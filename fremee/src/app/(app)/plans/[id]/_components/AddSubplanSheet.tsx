@@ -324,7 +324,6 @@ export function AddSubplanSheet({
   // Al editar: quién va ahora (lo que ya había, más lo que se cambie desde esta sección).
   const [goingOverride, setGoingOverride] = useState<string[] | null>(null);
   const [partBusy, setPartBusy] = useState(false);
-  const [partTouched, setPartTouched] = useState(false);
   const [partError, setPartError] = useState<string | null>(null);
   const goingNow = goingOverride ?? (initialSubplan ? goingIds(initialSubplan, allIds) : allIds);
   // Solapes: a quién de los que van ya le coincide otra actividad a esa hora. Solo avisa, nunca bloquea.
@@ -454,7 +453,6 @@ export function AddSubplanSheet({
         next = va ? [...new Set([...next, id])] : next.filter((x) => x !== id);
       }
       setGoingOverride(next);
-      setPartTouched(true);
       onParticipantsChanged?.();
       const nombre = initialSubplan.titulo;
       const msg =
@@ -571,9 +569,9 @@ export function AddSubplanSheet({
     transporteLlegada: initialSubplan?.transporte_llegada ?? null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), []);
-  // Apuntarse, salir, añadir o quitar gente se guarda al momento y no espera al botón final: al editar, haber hecho eso
-  // no cuenta como «cambios sin guardar» (aunque estés en el paso 3). Lo demás sigue igual que siempre.
-  const hasProgress = (step > 1 && !(isEditing && partTouched)) || snapshot({
+  // Al editar, solo cuenta haber cambiado algo de verdad (como en Editar gasto y Editar plan): pasar de paso no es un
+  // cambio, y apuntarse, salir, añadir o quitar gente se guarda al momento. Al crear, haber avanzado sí cuenta.
+  const hasProgress = (!isEditing && step > 1) || snapshot({
     titulo: nombreTocado ? titulo : initialSubplan?.titulo ?? initialTitulo ?? "", descripcion, fecha, horaInicio, horaFin, tipo,
     ubicacion: initialUbicacion && !initialSubplan ? initialUbicacion.nombre : ubicacion, transporteLlegada,
   }) !== initialSnapshot;

@@ -11,7 +11,7 @@ import { createBrowserSupabaseClient } from "@/services/supabase/client";
 import { buildInternalApiUrl } from "@/config/external";
 import { formatCompactRouteDistance, formatCompactRouteDuration } from "@/lib/route-formatters";
 import RouteMapLoader from "@/components/plans/RouteMapLoader";
-import { sharesPeople } from "@/components/plans/participants/participantsModel";
+import { connectionEdges } from "@/components/plans/participants/participantsModel";
 
 type Props = {
   subplanes: SubplanRow[];
@@ -555,16 +555,20 @@ export default function DayRouteMap({
       const { data: { session } } = await createBrowserSupabaseClient().auth.getSession();
       const missing: Promise<void>[] = [];
 
-      for (let i = 0; i < points.length - 1; i++) {
+      // Trayectos: cada persona hace su recorrido. Si a la actividad siguiente llegan personas de dos actividades distintas
+      // (unas de una, otras de otra), se dibuja el trayecto desde cada una; entre actividades sin nadie en común, ninguno.
+      const stopSubs = points.map((p) => daySubplanes[p.subplanIdx]);
+      const drawEdges: [number, number][] = stopSubs.every((x): x is SubplanRow => Boolean(x))
+        ? connectionEdges(stopSubs)
+        : points.slice(0, -1).map((_, k) => [k, k + 1] as [number, number]);
+      for (const [i, j] of drawEdges) {
+        const consecutive = j === i + 1;
         const from = coords[i];
-        const to = coords[i + 1];
+        const to = coords[j];
         if (!from || !to) continue;
 
         const fromSubplan = daySubplanes[points[i].subplanIdx];
-        // Entre dos actividades sin nadie en común no hay trayecto que dibujar (los marcadores se quedan).
-        const toSubplan = daySubplanes[points[i + 1].subplanIdx];
-        if (fromSubplan && toSubplan && fromSubplan.id !== toSubplan.id && !sharesPeople(fromSubplan, toSubplan)) continue;
-        const isArcSegment = TIPOS_TRANSPORTE.includes(fromSubplan?.tipo) && points[i + 1]?.isDestination;
+        const isArcSegment = consecutive && TIPOS_TRANSPORTE.includes(fromSubplan?.tipo) && points[j]?.isDestination;
 
         if (isArcSegment) {
           new google.maps.Polyline({
@@ -583,7 +587,7 @@ export default function DayRouteMap({
           continue;
         }
 
-        const destSubplan = daySubplanes[points[i + 1].subplanIdx];
+        const destSubplan = daySubplanes[points[j].subplanIdx];
         const travelMode = destSubplan?.transporte_llegada ?? "COCHE";
         const routeKey = [
           destSubplan?.id ?? "",
@@ -592,7 +596,8 @@ export default function DayRouteMap({
           `${to.lat},${to.lng}`,
         ].join("|");
 
-        const saved = destSubplan?.ruta_polyline || computedPolylinesRef.current.get(routeKey);
+        // El trayecto guardado es el de la actividad inmediatamente anterior; los demás se calculan al vuelo y no se guardan.
+        const saved = (consecutive ? destSubplan?.ruta_polyline : null) || computedPolylinesRef.current.get(routeKey);
         if (saved) {
           drawPolyline(saved);
           continue;
@@ -612,7 +617,7 @@ export default function DayRouteMap({
             if (gen !== renderGenRef.current) return;
             drawPolyline(data.polyline);
             const leg = data.legs?.[0];
-            if (leg?.duration && destSubplan?.id) {
+            if (consecutive && leg?.duration && destSubplan?.id) {
               computedLegs.push({
                 subplanId: destSubplan.id,
                 duracion: formatCompactRouteDuration(leg.duration),
