@@ -54,6 +54,12 @@ import {
 import { parseMoment, momentPreview, momentAsAssistantText, formatEuros, noticeText, deletedText, type Moment, type ProposalMoment, type PlanCreatedMoment, type PlanMarkMoment, type PollMoment as PollData } from "@/components/chat/bitacora/moments";
 import { ChatInfoPanel } from "@/components/chat/info/ChatInfoPanel";
 import { Sheet, useIsPhone } from "@/components/chat/bitacora/Sheet";
+import { GroupProposal } from "@/components/chat/bitacora/GroupProposal";
+import { AnswersSheet } from "@/components/chat/bitacora/AnswersSheet";
+import { ProposeSheet } from "@/components/chat/bitacora/ProposeSheet";
+import { useGroupProposals } from "@/components/chat/bitacora/useGroupProposals";
+import { crearPropuestaEndpoint } from "@/services/api/endpoints/propuestas.endpoint";
+import { canProposeToGroup, proposalSpine, tripRangeLabel, type ProposeDraft } from "@/lib/group-proposal";
 import { PollMoment, emitPollVote, pollState, pollWinner, type PollPlanAction } from "@/components/chat/bitacora/PollMoment";
 import { matchesText } from "@/lib/text-search";
 import { getOpenChat, setOpenChat } from "@/lib/open-chat";
@@ -106,6 +112,7 @@ import {
   Smile, Pin, Camera, Send as LucideSend, PlusCircle, Mic,
   File, Video, Music, BarChart2, Edit, ChevronLeft, Users,
   Phone, Download, X, Sparkles, MapPin, Receipt, CalendarDays, CalendarPlus, Info, Image as ImageIcon,
+  Vote,
 } from "lucide-react";
 
 /** What the pinned bar says for a message without text (chat-19): a small icon and what it is. */
@@ -338,6 +345,21 @@ export function ChatConversation({
   }, [starToast]);
   const isPhone = useIsPhone();
   const [chatInfo, setChatInfo] = useState<ChatInfo | null>(null);
+  // «Proponer al grupo»: las tarjetas del chat, quién ha votado y la hoja para proponer.
+  const proposals = useGroupProposals(planId, chat.miembros, planInfo, currentUserId);
+  const [answersFor, setAnswersFor] = useState<number | null>(null);
+  // Una tarjeta nueva (de otra persona) que aún no está en la lista: se vuelve a leer.
+  const missingProposal = messages.some((m) => {
+    const mo = parseMoment(m.texto);
+    return mo?.type === "propuesta_grupo" && !proposals.views.has(mo.proposal_id);
+  });
+  const reloadProposals = proposals.reload;
+  useEffect(() => {
+    if (missingProposal) void reloadProposals();
+  }, [missingProposal, messages.length, reloadProposals]);
+  const [proposeFrom, setProposeFrom] = useState<{ msg: MensajeRow | null; initial?: { titulo?: string; dia?: string; hora?: string; sitio?: string }; suggested?: Array<"titulo" | "dia" | "hora" | "sitio"> } | null>(null);
+  const [proposeBusy, setProposeBusy] = useState(false);
+  const [proposeError, setProposeError] = useState<string | null>(null);
   const [chatInfoError, setChatInfoError] = useState(false);
   const loadChatInfo = useCallback(() => {
     setChatInfoError(false);
@@ -947,6 +969,19 @@ export function ChatConversation({
       // A poll's question + winner is read by @frimee; what is filled now is only a fallback.
       const leerOrigen = parseMoment(m.texto)?.type === "poll";
       setCreatePlan({ guarda: null, msg: m, anchor, leerOrigen, inicial: p ? { titulo: p.titulo, fecha: p.fecha, lugar: p.lugar } : null });
+      return;
+    }
+    // Plan de 3 o más: quien no administra solo puede proponer; el admin elige en el panel.
+    if (canProposeToGroup(chat.miembros.length) && !iAmAdmin) {
+      closeOverlays();
+      const p = planFrom(m);
+      const text = !parseMoment(m.texto) ? m.texto.trim() : "";
+      setProposeError(null);
+      setProposeFrom({
+        msg: m,
+        initial: { titulo: p?.titulo ?? (text.length <= 80 ? text : ""), dia: p?.fecha, hora: p?.hora, sitio: p?.lugar },
+        suggested: p ? (["titulo", ...(p.fecha ? ["dia"] : []), ...(p.hora ? ["hora"] : []), ...(p.lugar ? ["sitio"] : [])] as Array<"titulo" | "dia" | "hora" | "sitio">) : undefined,
+      });
       return;
     }
     openAddPanel(m, anchor);
@@ -2660,6 +2695,13 @@ export function ChatConversation({
       const loaded = loadedReal.find((m) => m.id === h.id);
       const mo = loaded ? parseMoment(loaded.texto) : null;
       if (mo?.type === "propuesta" && mo.estado === "descartada") continue;
+      // Proponer al grupo: abierta o aprobada cuentan; rechazada, empate o retirada ya no (estado en vivo).
+      if (mo?.type === "propuesta_grupo") {
+        const v = proposals.views.get(mo.proposal_id);
+        if (v && (v.row.estado === "rechazada" || v.row.estado === "empate" || v.row.estado === "retirada")) continue;
+        rulerMarks.push({ kind: "hito", id: h.id, ord: h.ord, label: v?.moment.titulo ?? h.titulo ?? "Propuesta al grupo", decided: v ? v.row.estado === "aprobada" : h.estado === "decidido" });
+        continue;
+      }
       // Closed without votes: not a milestone (po-sistema), as in fn_chat_indice.
       if (mo?.type === "poll" && mo.resultado === "sin_votos") continue;
       const decided = mo?.type === "poll" ? pollDecided(mo) : mo?.type === "propuesta" ? mo.estado === "aceptada" : h.estado === "decidido";
@@ -2678,6 +2720,10 @@ export function ChatConversation({
       const mo = parseMoment(m.texto);
       if (mo?.type === "poll") { if (mo.resultado !== "sin_votos") rulerMarks.push({ kind: "hito", id: m.id, ord, label: mo.question, decided: pollDecided(mo) }); }
       else if (mo?.type === "propuesta" && mo.estado !== "descartada") rulerMarks.push({ kind: "hito", id: m.id, ord, label: mo.titulo, decided: mo.estado === "aceptada" });
+      else if (mo?.type === "propuesta_grupo") {
+        const v = proposals.views.get(mo.proposal_id);
+        if (!v || v.row.estado === "abierta" || v.row.estado === "aprobada") rulerMarks.push({ kind: "hito", id: m.id, ord, label: v?.moment.titulo ?? "Propuesta al grupo", decided: v?.row.estado === "aprobada" });
+      }
       else if (mo?.type === "hito_plan") rulerMarks.push({ kind: "hito", id: m.id, ord, label: mo.titulo, decided: true });
       else if (mo?.type === "plan_creado") rulerMarks.push({ kind: "hito", id: m.id, ord, label: `Plan creado: ${mo.titulo}`, decided: true });
     });
@@ -2777,6 +2823,89 @@ export function ChatConversation({
         );
       })()}
 
+      {answersFor != null && (() => {
+        const v = proposals.views.get(answersFor);
+        if (!v) return null;
+        const autor = chat.miembros.find((m) => m.id === v.row.created_by);
+        return (
+          <AnswersSheet
+            tipo={v.row.tipo}
+            titulo={v.moment.titulo}
+            proposerId={v.row.created_by}
+            proposerName={autor?.nombre ?? "Alguien"}
+            members={chat.miembros.map((m) => ({ id: m.id, nombre: m.nombre, foto: m.profile_image }))}
+            answers={v.answers}
+            meId={currentUserId}
+            timeOf={(id) => v.timeOf[id]}
+            onRemind={v.row.tipo === "todos" && v.row.estado === "abierta" && (v.row.created_by === currentUserId || iAmAdmin) ? () => { void proposals.remind(v); } : undefined}
+            reminded={v.reminded}
+            onClose={() => setAnswersFor(null)}
+          />
+        );
+      })()}
+
+      {proposeFrom && planId && planInfo && (() => {
+        const madrid = (iso: string) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+        const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Europe/Madrid" });
+        const first = madrid(planInfo.inicio_at);
+        const last = madrid(planInfo.fin_at);
+        const days: Array<{ value: string; label: string }> = [];
+        for (let t = Date.parse(first), n = 1; t <= Date.parse(last) && n <= 60; t += 86_400_000, n++) {
+          const iso = new Date(t).toISOString().slice(0, 10);
+          days.push({ value: iso, label: `${tripRangeLabel(iso, iso)} · Día ${n}` });
+        }
+        const text = proposeFrom.msg && !parseMoment(proposeFrom.msg.texto) ? proposeFrom.msg.texto.trim() : "";
+        const planMsgs = chat.miembros.length;
+        const source = proposeFrom.msg
+          ? `Desde el mensaje de ${proposeFrom.msg.sender_id === currentUserId ? "ti" : proposeFrom.msg.sender_nombre.split(" ")[0]} · ${planInfo.titulo}`
+          : `${planInfo.titulo} · ${planMsgs} personas`;
+        const submit = async (d: ProposeDraft) => {
+          setProposeBusy(true);
+          setProposeError(null);
+          try {
+            let payload: Record<string, unknown>;
+            if (d.objeto === "actividad") {
+              const h = d.hora || "10:00";
+              const ini = new Date(`${d.dia}T${h}:00`);
+              payload = { titulo: d.titulo, inicio_at: ini.toISOString(), fin_at: new Date(ini.getTime() + 3_600_000).toISOString(), lugar: d.sitio, lat: d.lat ?? null, lng: d.lng ?? null };
+            } else if (d.objeto === "fechas") {
+              payload = {
+                inicio_at: new Date(`${d.inicio}T${hora(planInfo.inicio_at)}:00`).toISOString(),
+                fin_at: new Date(`${d.fin}T${hora(planInfo.fin_at)}:00`).toISOString(),
+              };
+            } else {
+              payload = { nombre: d.nombre };
+            }
+            const r = await crearPropuestaEndpoint({ planId, chatId: chat.chat_id, tipo: d.tipo, objeto: d.objeto, payload });
+            showMyServerMessage(r.mensaje_id, r.texto);
+            void proposals.reload();
+            setProposeFrom(null);
+          } catch (e) {
+            const msg = (e as { message?: string })?.message ?? "";
+            setProposeError(typeof navigator !== "undefined" && !navigator.onLine
+              ? "Sin conexión. No se pudo enviar la propuesta."
+              : msg && msg.length < 120 && /^[A-ZÁÉÍÓÚ¿]/.test(msg) ? msg
+              : "No se pudo enviar la propuesta. Comprueba la conexión y vuelve a intentarlo.");
+          } finally {
+            setProposeBusy(false);
+          }
+        };
+        return (
+          <ProposeSheet
+            onClose={() => setProposeFrom(null)}
+            memberCount={chat.miembros.length}
+            source={source}
+            current={{ inicio: first, fin: last, nombre: planInfo.titulo }}
+            days={days}
+            initial={proposeFrom.initial ?? (text && text.length <= 80 ? { titulo: text } : undefined)}
+            suggested={proposeFrom.suggested}
+            busy={proposeBusy}
+            error={proposeError}
+            onSubmit={(d) => { void submit(d); }}
+          />
+        );
+      })()}
+
       {deleting && (
         <DeleteMessageSheet
           msg={deleting}
@@ -2820,6 +2949,11 @@ export function ChatConversation({
               setAddedToast({ planId: v.planId, planTitulo: mark?.type === "hito_plan" ? mark.plan_titulo ?? "el plan" : "el plan", mensajeId: r.mensaje_id });
             }}
             onCreatePlan={planId ? undefined : (g) => { setAddPanel(null); setCreatePlan({ guarda: g }); }}
+            onPropose={planId && canProposeToGroup(chat.miembros.length) ? (v) => {
+              setAddPanel(null);
+              setProposeError(null);
+              setProposeFrom({ msg: m, initial: { titulo: v.titulo, dia: v.fecha, hora: v.hora, sitio: v.lugar } });
+            } : undefined}
             onMoreOptions={(targetId, p: PanelPrefill) => {
               setAddPanel(null);
               const full = { titulo: p.titulo ?? "", fecha: p.fecha, hora: p.hora, tipo: p.tipo, lugar: p.lugar, lat: p.lat, lng: p.lng };
@@ -3498,6 +3632,50 @@ export function ChatConversation({
                 // Otherwise never drawn: the poll's own card shows the result; it feeds the list.
                 return chapter ? <Fragment key={(msg)._key ?? msg.id}>{chapter}</Fragment> : null;
               }
+              if (moment?.type === "propuesta_grupo") {
+                const view = proposals.views.get(moment.proposal_id);
+                const chapter = slot?.chapter ? <DayChapter id={`day-${msg.id}`} label={slot.chapter} /> : null;
+                if (!view) {
+                  return (
+                    <Fragment key={(msg)._key ?? msg.id}>
+                      {chapter}
+                      <article id={`msg-${msg.id}`} className={`relative pl-[56px] pr-[var(--space-4)] ${slot?.chapter ? "mt-[4px]" : "mt-[14px]"} ${highlight}`}>
+                        <p className="text-[13px] text-muted">Propuesta al grupo</p>
+                      </article>
+                    </Fragment>
+                  );
+                }
+                const spine = proposalSpine(view.moment);
+                return (
+                  <Fragment key={(msg)._key ?? msg.id}>
+                    {chapter}
+                    <article id={`msg-${msg.id}`} aria-label={`Propuesta al grupo, ${msgTime}`} className={`group/msg relative pl-[56px] pr-[var(--space-4)] ${slot?.chapter ? "mt-[4px]" : "mt-[14px]"} ${highlight} ${rowHover}`}>
+                      {hoverBar}
+                      <span aria-hidden className={`absolute ${spine.className}`}>
+                        {spine.dot && <i className="absolute inset-[3px] block rounded-full bg-[var(--primary)]" />}
+                      </span>
+                      <div className={`relative max-w-[560px] transition-transform duration-200 ease-[cubic-bezier(.2,0,0,1)] ${lifted} outline-none`} {...gestureProps}>
+                        <GroupProposal
+                          proposal={view.moment}
+                          time={msgTime}
+                          members={chat.miembros.map((m) => ({ id: m.id, nombre: m.nombre, foto: m.profile_image }))}
+                          answers={view.answers}
+                          meId={currentUserId}
+                          sending={msg.id < 0}
+                          busy={view.busy}
+                          error={view.error}
+                          onAnswer={(valor) => { void proposals.answer(view, valor); }}
+                          onShowAnswers={() => setAnswersFor(view.row.id)}
+                          onCloseVoting={view.row.tipo === "todos" && (view.row.created_by === currentUserId || iAmAdmin) ? () => { void proposals.close(view); } : undefined}
+                          onWithdraw={view.row.created_by === currentUserId ? () => { void proposals.withdraw(view); } : undefined}
+                          onOpenInPlan={planId && view.moment.estado !== "rechazada" && view.moment.estado !== "empate" ? () => router.push(`/plans/${planId}?tab=itinerario`) : undefined}
+                        />
+                      </div>
+                      {reactionChip}
+                    </article>
+                  </Fragment>
+                );
+              }
               if (moment?.type === "poll") {
                 const st = pollState(moment);
                 const winner = pollWinner(moment);
@@ -3949,6 +4127,7 @@ export function ChatConversation({
                             { icon: <PollIcon className="size-[18px]" />, label: "Encuesta", color: "text-green-400", onClick: () => { setShowAttachMenu(false); setShowPollCreator(true); } },
                             { icon: <MapPin className="size-[18px]" />, label: "Ubicación", color: "text-[var(--chat-accent-text)]", onClick: () => { setShowAttachMenu(false); setAttachSheet("lugar"); } },
                             ...(planId ? [{ icon: <Receipt className="size-[18px]" />, label: "Gasto", color: "text-[var(--chat-accent-text)]", onClick: () => { setShowAttachMenu(false); setAttachSheet("gasto"); } }] : []),
+                            ...(planId && canProposeToGroup(chat.miembros.length) ? [{ icon: <Vote className="size-[18px]" />, label: "Proponer al grupo", color: "text-[var(--chat-accent-text)]", onClick: () => { setShowAttachMenu(false); setProposeError(null); setProposeFrom({ msg: null }); } }] : []),
                             // Inviting only makes sense outside the plan's own chat.
                             ...(!planId ? [{ icon: <CalendarDays className="size-[18px]" />, label: "Invitar a un plan", color: "text-[var(--chat-accent-text)]", onClick: () => { setShowAttachMenu(false); setAttachSheet("plan"); } }] : []),
                           ].map(({ icon, label, color, onClick }) => (

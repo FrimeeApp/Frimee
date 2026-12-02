@@ -7,6 +7,7 @@ import { TIPOS_TRANSPORTE } from "@/services/api/endpoints/subplanes.endpoint";
 import { loadGoogleMapsScript } from "@/lib/googleMaps";
 import { decodePolyline } from "@/lib/polyline";
 import { zonaConMasPlanes } from "@/lib/map-focus";
+import { groupStopsByPlace, stopPillIcon } from "@/lib/map-stop-markers";
 import { createBrowserSupabaseClient } from "@/services/supabase/client";
 import { buildInternalApiUrl } from "@/config/external";
 import { formatCompactRouteDistance, formatCompactRouteDuration } from "@/lib/route-formatters";
@@ -522,27 +523,34 @@ export default function DayRouteMap({
       const coords = await Promise.all(points.map((p) => p.coords ? Promise.resolve(p.coords) : geocodeCached(p.name)));
       if (gen !== renderGenRef.current || !mapRef.current) return;
 
-      coords.forEach((coord, i) => {
-        if (!coord) return;
-        bounds.extend(coord);
+      coords.forEach((coord) => { if (coord) bounds.extend(coord); });
+      // Las paradas en el mismo punto se dibujan en un solo marcador con un tramo por parada.
+      for (const g of groupStopsByPlace(coords)) {
         // En gris las actividades a las que no vas (y en el título, dicho con palabras).
-        const stopSubplan = daySubplanes[points[i].subplanIdx];
-        const notMine = Boolean(meId && stopSubplan && !goesMe(stopSubplan, meId));
-        new google.maps.Marker({
-          position: coord,
-          map,
-          label: { text: String(i + 1), color: "#000", fontWeight: "bold", fontSize: "14px" },
-          icon: {
-            path: google.maps.SymbolPath.CIRCLE,
-            fillColor: notMine ? "#9CA3AF" : "#00C9A7",
-            fillOpacity: 1,
-            strokeColor: "#fff",
-            strokeWeight: 2,
-            scale: 12,
-          },
-          title: notMine ? `${points[i].label} · No vas` : points[i].label,
+        const stops = g.indexes.map((i) => {
+          const stopSubplan = daySubplanes[points[i].subplanIdx];
+          const notMine = Boolean(meId && stopSubplan && !goesMe(stopSubplan, meId));
+          return { text: String(i + 1), color: notMine ? "#9CA3AF" : "#00C9A7", title: notMine ? `${points[i].label} · No vas` : points[i].label };
         });
-      });
+        if (stops.length === 1) {
+          const s = stops[0];
+          new google.maps.Marker({
+            position: g.coord,
+            map,
+            label: { text: s.text, color: "#000", fontWeight: "bold", fontSize: "14px" },
+            icon: { path: google.maps.SymbolPath.CIRCLE, fillColor: s.color, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2, scale: 12 },
+            title: s.title,
+          });
+          continue;
+        }
+        const pill = stopPillIcon(stops.map((s) => ({ text: s.text, color: s.color })));
+        new google.maps.Marker({
+          position: g.coord,
+          map,
+          icon: { url: pill.url, scaledSize: new google.maps.Size(pill.width, pill.height), anchor: new google.maps.Point(pill.width / 2, pill.height / 2) },
+          title: stops.map((s) => `${s.text} · ${s.title}`).join("\n"),
+        });
+      }
 
       const drawPolyline = (encoded: string, mine = true) => {
         const path = google.maps.geometry?.encoding

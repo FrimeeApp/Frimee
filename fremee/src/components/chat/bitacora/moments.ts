@@ -198,9 +198,19 @@ export type DeletedMoment = {
   por: "autor" | "admin" | "bloqueado";
 };
 
-export type Moment = PollMoment | TripSummaryMoment | ExpenseMoment | PlaceMoment | CardMoment | ProposalMoment | PlanMarkMoment | CopyMoment | PlanCreatedMoment | NoticeMoment | DeletedMoment | PollClosedMoment;
+/**
+ * «Proponer al grupo»: the card is only a pointer. Its votes, state and text come from plan_proposals
+ * (fn_propuestas_lista), so nothing here goes stale.
+ */
+export type GroupProposalPointer = {
+  type: "propuesta_grupo";
+  proposal_id: number;
+  plan_id: number;
+};
 
-const TYPES = new Set(["poll", "resumen_viaje", "gasto", "lugar", "tarjeta", "propuesta", "hito_plan", "copia_chat", "plan_creado", "aviso", "eliminado", "poll_cerrada"]);
+export type Moment = GroupProposalPointer | PollMoment | TripSummaryMoment | ExpenseMoment | PlaceMoment | CardMoment | ProposalMoment | PlanMarkMoment | CopyMoment | PlanCreatedMoment | NoticeMoment | DeletedMoment | PollClosedMoment;
+
+const TYPES = new Set(["poll", "resumen_viaje", "gasto", "lugar", "tarjeta", "propuesta", "hito_plan", "copia_chat", "plan_creado", "aviso", "eliminado", "poll_cerrada", "propuesta_grupo"]);
 
 /** The moment inside a message's texto, or null for plain text. Never throws. */
 export function parseMoment(texto: string | null | undefined): Moment | null {
@@ -245,6 +255,7 @@ export function momentPreview(texto: string | null | undefined): string | null {
     case "aviso": return noticeText(m);
     case "eliminado": return deletedText(m);
     case "poll_cerrada": return m.texto;
+    case "propuesta_grupo": return "Propuesta al grupo";
   }
 }
 

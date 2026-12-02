@@ -5,6 +5,7 @@ import { Maximize2, X } from "lucide-react";
 import type { SubplanRow } from "@/services/api/endpoints/subplanes.endpoint";
 import { TIPOS_TRANSPORTE } from "@/services/api/endpoints/subplanes.endpoint";
 import { getGoogleMaps, loadGoogleMapsScript } from "@/lib/googleMaps";
+import { groupStopsByPlace, stopPillIcon } from "@/lib/map-stop-markers";
 
 type Props = { subplanes: SubplanRow[]; heightClassName?: string };
 type Coord = google.maps.LatLngLiteral;
@@ -148,6 +149,9 @@ export default function TripOverviewMap({ subplanes, heightClassName = "h-[600px
       // from) would pull it out to the whole country. Only a trip of just transport uses them.
       const focus = new maps.LatLngBounds();
 
+      // Todas las paradas de todos los días: las que coinciden en un punto se dibujan juntas.
+      const stops: Array<{ coord: Coord; text: string; color: string; title: string }> = [];
+
       for (let di = 0; di < days.length; di++) {
         const date = days[di];
         const color = DAY_COLORS[di % DAY_COLORS.length];
@@ -172,20 +176,7 @@ export default function TripOverviewMap({ subplanes, heightClassName = "h-[600px
           bounds.extend(coord);
           const stop = items[points[i].subplanIdx];
           if (!points[i].isDestination && !TIPOS_TRANSPORTE.includes(stop?.tipo)) focus.extend(coord);
-          new maps.Marker({
-            position: coord,
-            map,
-            label: { text: String(i + 1), color: "#000", fontWeight: "bold", fontSize: "14px" },
-            icon: {
-              path: maps.SymbolPath.CIRCLE,
-              fillColor: color,
-              fillOpacity: 1,
-              strokeColor: "#fff",
-              strokeWeight: 2,
-              scale: 12,
-            },
-            title: points[i]?.name ?? "",
-          });
+          stops.push({ coord, text: String(i + 1), color, title: `Día ${di + 1} · ${points[i]?.name ?? ""}` });
         });
 
         for (let i = 0; i < points.length - 1; i++) {
@@ -216,6 +207,27 @@ export default function TripOverviewMap({ subplanes, heightClassName = "h-[600px
       }
 
       if (abortedRef.current) return;
+      for (const g of groupStopsByPlace(stops.map((s) => s.coord))) {
+        const here = g.indexes.map((k) => stops[k]);
+        if (here.length === 1) {
+          const s = here[0];
+          new maps.Marker({
+            position: g.coord,
+            map,
+            label: { text: s.text, color: "#000", fontWeight: "bold", fontSize: "14px" },
+            icon: { path: maps.SymbolPath.CIRCLE, fillColor: s.color, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2, scale: 12 },
+            title: s.title,
+          });
+          continue;
+        }
+        const pill = stopPillIcon(here.map((s) => ({ text: s.text, color: s.color })));
+        new maps.Marker({
+          position: g.coord,
+          map,
+          icon: { url: pill.url, scaledSize: new maps.Size(pill.width, pill.height), anchor: new maps.Point(pill.width / 2, pill.height / 2) },
+          title: here.map((s) => s.title).join("\n"),
+        });
+      }
       const view = focus.isEmpty() ? bounds : focus;
       mapObjRef.current = map;
       focusRef.current = view.isEmpty() ? null : view;
