@@ -433,7 +433,13 @@ export type Sugerencia = {
  * Suggestions for some messages: the stored ones are read directly (RLS: members); only the missing
  * ones go to the chat-sugerencias function, which asks Claude and stores them for everybody.
  */
-export async function getSugerenciasEndpoint(chatId: string, ids: number[], onAskingAI?: (ids: number[]) => void): Promise<Sugerencia[]> {
+export async function getSugerenciasEndpoint(
+  chatId: string,
+  ids: number[],
+  onAskingAI?: (ids: number[]) => void,
+  /** Suggestions @frimee left in the chat while reading (fn_chat_sugerir_plan): new bot messages to show. */
+  onSuggested?: (messages: Array<{ mensaje_id: number; texto: string }>) => void,
+): Promise<Sugerencia[]> {
   if (ids.length === 0) return [];
   const supabase = createBrowserSupabaseClient();
   const { data, error } = await supabase.from("mensaje_sugerencias").select("mensaje_id, plan, gasto").in("mensaje_id", ids);
@@ -446,7 +452,9 @@ export async function getSugerenciasEndpoint(chatId: string, ids: number[], onAs
   onAskingAI?.(missing);
   const { data: fn, error: fnError } = await supabase.functions.invoke("chat-sugerencias", { body: { chat_id: chatId, mensaje_ids: missing } });
   if (fnError) throw new Error(fnError.message || "Error pidiendo sugerencias");
-  return [...stored, ...(((fn as { sugerencias?: Sugerencia[] })?.sugerencias) ?? [])];
+  const body = fn as { sugerencias?: Sugerencia[]; sugeridos?: Array<{ mensaje_id: number; texto: string }> } | null;
+  if (body?.sugeridos?.length) onSuggested?.(body.sugeridos);
+  return [...stored, ...(body?.sugerencias ?? [])];
 }
 
 export type PlanCompletado = { titulo: string; fecha: string; hora: string; hora_fin: string; lugar: string; tipo: string };
@@ -705,6 +713,21 @@ export async function quitarMiembroEndpoint(chatId: string, userId: string): Pro
 export async function silenciarChatEndpoint(chatId: string, silenciado: boolean): Promise<void> {
   const supabase = createBrowserSupabaseClient();
   const { error } = await supabase.rpc("fn_chat_silenciar", { p_chat_id: chatId, p_silenciado: silenciado });
+  if (error) throw error;
+}
+
+/** «Frimee sugiere planes» of a plan's chat: on by default (chat.frimee_sugiere_planes, migration 2.86). */
+export async function getFrimeeSugiereEndpoint(chatId: string): Promise<boolean> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.from("chat").select("frimee_sugiere_planes").eq("id", chatId).maybeSingle();
+  if (error) throw error;
+  return (data as { frimee_sugiere_planes?: boolean } | null)?.frimee_sugiere_planes ?? true;
+}
+
+/** Only an admin of the plan can change it. */
+export async function setFrimeeSugiereEndpoint(chatId: string, on: boolean): Promise<void> {
+  const supabase = createBrowserSupabaseClient();
+  const { error } = await supabase.rpc("fn_chat_sugerencias_set", { p_chat_id: chatId, p_on: on });
   if (error) throw error;
 }
 

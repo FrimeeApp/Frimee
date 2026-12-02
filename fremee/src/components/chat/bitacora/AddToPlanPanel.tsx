@@ -84,7 +84,7 @@ const Skel = ({ w }: { w: string }) => <span aria-hidden className="skel-live bl
 const fieldCls = "h-[40px] w-full min-w-0 bg-transparent text-[15px] text-app outline-none placeholder:text-muted";
 
 export function AddToPlanPanel({
-  status, prefill, suggested, plan, currentUserId, personas, anchor, onClose, onAdd, onMoreOptions, onCreatePlan, onPropose,
+  status, prefill, suggested, plan, currentUserId, anchor, onClose, onAdd, onMoreOptions, onCreatePlan, onPropose,
 }: {
   /** thinking: @frimee is still reading; ready: there is data; failed: it found nothing to use. */
   status: "thinking" | "ready" | "failed";
@@ -95,14 +95,16 @@ export function AddToPlanPanel({
   plan: PanelPlan | null;
   currentUserId: string;
   /** Informative for now: «4 · todo el grupo», «2 · Ana y tú». */
-  personas: string;
   /** Desktop: over the message's bar (x = its right edge, y = its top). */
   anchor: { x: number; y: number } | null;
   onClose: () => void;
   onAdd: (values: PanelValues) => Promise<void>;
   onMoreOptions: (planId: number, prefill: PanelPrefill) => void;
-  /** Plan chat of 3 or more: «Proponer al grupo» next to «Añadir directo» (the panel is admin-only). */
-  onPropose?: (prefill: PanelPrefill) => void;
+  /**
+   * Plan chat of 3 or more: the panel proposes to the group itself (abierta / para todos) with everything it already
+   * has (type, place, start and end), so nothing is filled in twice.
+   */
+  onPropose?: (tipo: "abierta" | "todos", values: PanelValues) => Promise<void>;
   /** Chats without a plan: «Crear un plan nuevo» with this chat, keeping what is being added. */
   onCreatePlan?: (guarda: Guarda) => void;
 }) {
@@ -209,6 +211,23 @@ export function AddToPlanPanel({
     }
   };
 
+  const proponer = async (tipoPropuesta: "abierta" | "todos") => {
+    if (!valid || !target || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const start = new Date(`${dia}T${hora}:00`);
+      const end = new Date(start.getTime() + durMin * 60_000);
+      await onPropose?.(tipoPropuesta, { planId: target.id, titulo: titulo.trim(), tipo, inicio: start.toISOString(), fin: end.toISOString(), ubicacionNombre: sitio.trim(), lat: coords?.lat ?? null, lng: coords?.lng ?? null });
+      onClose();
+    } catch (e) {
+      const msg = (e as { message?: string })?.message ?? "";
+      setError(msg && msg.length < 120 && /^[A-ZÁÉÍÓÚ¿]/.test(msg) ? msg : "No se pudo enviar la propuesta. Inténtalo de nuevo.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const horaSub = [days.find((d) => d.key === dia)?.label, sitio].filter(Boolean).join(" · ") || undefined;
 
   const phrase = placeBusy ? "Buscando el sitio…" : status === "thinking" ? "Leyendo el mensaje…" : "Poniendo día y hora…";
@@ -281,7 +300,6 @@ export function AddToPlanPanel({
               : durMin > 0 && <span className="shrink-0 text-[12px] text-muted">{durTxt(durMin)}</span>}
           </div>
         )}</Row>
-        <Row label="Personas">{waiting ? <Skel w="45%" /> : <span className="text-[15px]">{personas}</span>}</Row>
         <Row label="Plan">
           {plans === null ? <Skel w="50%" /> : plans.length === 0 ? (
             <span className="text-[13px] text-muted">No tienes planes por delante que administres.</span>
@@ -332,11 +350,18 @@ export function AddToPlanPanel({
 
       <div className="mt-[14px] flex gap-[8px]">
         {onPropose ? (
-          <button type="button" disabled={!titulo.trim() || busy}
-            onClick={() => onPropose({ titulo: titulo.trim(), fecha: dia || undefined, hora: hasHora ? hora : undefined, tipo, lugar: sitio.trim() || undefined, lat: coords?.lat, lng: coords?.lng })}
-            className="flex h-[44px] flex-1 items-center justify-center rounded-[8px] bg-[var(--primary)] px-[16px] text-[15px] font-[var(--fw-semibold)] text-[var(--bg)] transition-opacity hover:opacity-90 disabled:bg-[var(--surface-2)] disabled:text-muted">
-            Proponer al grupo
-          </button>
+          <div className="w-full">
+            <p className="text-[13px] font-[var(--fw-semibold)] text-muted">Proponer al grupo</p>
+            <div role="group" aria-label="Cómo lo proponéis" className="mt-[6px] flex gap-[8px]">
+              {([["abierta", "Abierta", "Se apunta quien quiera"], ["todos", "Para todos", "Lo vota el grupo"]] as const).map(([k, label, sub]) => (
+                <button key={k} type="button" disabled={!valid || busy} onClick={() => void proponer(k)}
+                  className="flex min-h-[56px] flex-1 flex-col items-start justify-center rounded-[8px] bg-[var(--primary)] px-[14px] py-[8px] text-left text-[var(--bg)] transition-opacity hover:opacity-90 disabled:bg-[var(--surface-2)] disabled:text-muted">
+                  <span className="text-[15px] font-[var(--fw-semibold)]">{busy ? "Enviando…" : label}</span>
+                  <span className="text-[12px] opacity-80">{sub}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         ) : (
           <button type="button" disabled={!valid || busy} onClick={() => void add()}
             className="flex h-[44px] flex-1 items-center justify-center rounded-[8px] bg-[var(--primary)] px-[16px] text-[15px] font-[var(--fw-semibold)] text-[var(--bg)] transition-opacity hover:opacity-90 disabled:bg-[var(--surface-2)] disabled:text-muted">
