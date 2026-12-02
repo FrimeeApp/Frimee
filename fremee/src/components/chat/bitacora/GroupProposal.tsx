@@ -256,7 +256,10 @@ function OpenVote({ proposal: p, time, members, answers, meId, sending, busy, er
               {toggle("si", "Sí")}
               {toggle("no", "No")}
             </div>
-            {mine && !busy && <p className="mt-[8px] text-[13px] text-muted">Tu voto: {mine === "si" ? "Sí" : "No"} · puedes cambiarlo hasta que se cierre</p>}
+            {/* Siempre una línea del mismo alto: el texto cambia, la tarjeta no se mueve. */}
+            <p className="mt-[8px] min-h-[20px] truncate text-[13px] leading-[20px] text-muted" aria-live="polite">
+              {busy ? "Guardando…" : mine ? `Tu voto: ${mine === "si" ? "Sí" : "No"} · puedes cambiarlo` : "Aún no has votado"}
+            </p>
             {error && <ErrorRetry error={error} onRetry={offline ? undefined : retry} />}
             {offline && <OfflineNote verb="votar" />}
             <VoteBar si={t.si} no={t.no} total={t.total} />
