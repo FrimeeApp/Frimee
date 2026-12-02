@@ -544,15 +544,15 @@ export default function DayRouteMap({
         });
       });
 
-      const drawPolyline = (encoded: string) => {
+      const drawPolyline = (encoded: string, mine = true) => {
         const path = google.maps.geometry?.encoding
           ? google.maps.geometry.encoding.decodePath(encoded)
           : decodePolyline(encoded);
         new google.maps.Polyline({
           path,
           geodesic: true,
-          strokeColor: "#00C9A7",
-          strokeOpacity: 0.85,
+          strokeColor: mine ? "#00C9A7" : "#9CA3AF",
+          strokeOpacity: mine ? 0.85 : 0.7,
           strokeWeight: 3,
           map,
         });
@@ -569,8 +569,14 @@ export default function DayRouteMap({
       const drawEdges: [number, number][] = stopSubs.every((x): x is SubplanRow => Boolean(x))
         ? connectionEdges(stopSubs)
         : points.slice(0, -1).map((_, k) => [k, k + 1] as [number, number]);
+      // Mi recorrido: los trayectos que haces tú (solo entre paradas tuyas, sin saltarte ninguna). El resto, en gris.
+      const myStops = stopSubs.map((x) => !meId || !x || goesMe(x, meId));
+      const myStopIdx = myStops.flatMap((mine, k) => (mine ? [k] : []));
+      // Mi recorrido es seguir mis paradas en orden: cada una con la siguiente mía.
+      const myEdges = new Set<string>(myStopIdx.slice(0, -1).map((k, n) => `${k}>${myStopIdx[n + 1]}`));
       for (const [i, j] of drawEdges) {
         const consecutive = j === i + 1;
+        const edgeMine = !meId || myEdges.has(`${i}>${j}`);
         const from = coords[i];
         const to = coords[j];
         if (!from || !to) continue;
@@ -582,11 +588,11 @@ export default function DayRouteMap({
           new google.maps.Polyline({
             path: [from, to],
             geodesic: true,
-            strokeColor: "#00C9A7",
+            strokeColor: edgeMine ? "#00C9A7" : "#9CA3AF",
             strokeOpacity: 0,
             strokeWeight: 0,
             icons: [{
-              icon: { path: "M 0,-1 0,1", strokeOpacity: 0.8, strokeColor: "#00C9A7", scale: 3 },
+              icon: { path: "M 0,-1 0,1", strokeOpacity: 0.8, strokeColor: edgeMine ? "#00C9A7" : "#9CA3AF", scale: 3 },
               offset: "0",
               repeat: "12px",
             }],
@@ -607,7 +613,7 @@ export default function DayRouteMap({
         // El trayecto guardado es el de la actividad inmediatamente anterior; los demás se calculan al vuelo y no se guardan.
         const saved = (consecutive ? destSubplan?.ruta_polyline : null) || computedPolylinesRef.current.get(routeKey);
         if (saved) {
-          drawPolyline(saved);
+          drawPolyline(saved, edgeMine);
           continue;
         }
 
@@ -623,7 +629,7 @@ export default function DayRouteMap({
             if (!data.polyline) return;
             computedPolylinesRef.current.set(routeKey, data.polyline);
             if (gen !== renderGenRef.current) return;
-            drawPolyline(data.polyline);
+            drawPolyline(data.polyline, edgeMine);
             const leg = data.legs?.[0];
             if (consecutive && leg?.duration && destSubplan?.id) {
               computedLegs.push({
