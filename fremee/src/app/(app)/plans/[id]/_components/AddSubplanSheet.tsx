@@ -269,9 +269,12 @@ export function AddSubplanSheet({
 
   const initialStartDate = initialSubplan ? toLocalDate(initialSubplan.inicio_at) : null;
   const initialEndDate   = initialSubplan ? toLocalDate(initialSubplan.fin_at) : null;
+  // Un plan en curso abre en el día de hoy (si no se pide otro día).
+  const [todayKey] = useState(() => toLocalDate(new Date().toISOString()));
   const defaultDate =
     initialStartDate && initialStartDate >= minDate && initialStartDate <= maxDate ? initialStartDate :
     initialDate && initialDate >= minDate && initialDate <= maxDate ? initialDate :
+    todayKey >= minDate && todayKey <= maxDate ? todayKey :
     minDate;
   const horaFromMessage = !initialSubplan && initialHora && /^\d{2}:\d{2}$/.test(initialHora) ? initialHora : null;
   // Hours are optional: a new activity starts without them unless a chat message brought one.
