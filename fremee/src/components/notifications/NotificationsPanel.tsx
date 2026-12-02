@@ -111,6 +111,38 @@ function vueloMeta(tipo: string, entityId: string | null): { href: string | null
   return { href: flightNotificationPath(tipo, meta), label: flightNotificationLabel(tipo, meta) ?? "" };
 }
 
+/**
+ * actividad_apuntado / _salio / _anadido / _quitado y gasto_recalculado / gasto_revisar (participantes por actividad):
+ * entity_id = {plan_id, subplan_id, actividad, plan_titulo, accion, cuando, concepto?, importe_antes?, importe_despues?}.
+ */
+function actividadMeta(tipo: string, entityId: string | null, sinAutor = false): { href: string | null; label: string } {
+  let m: { plan_id?: string; actividad?: string; accion?: string; cuando?: string; concepto?: string; importe_antes?: number; importe_despues?: number } = {};
+  try {
+    m = JSON.parse(entityId ?? "") as typeof m;
+  } catch {
+    /* sin datos: el texto sale genérico */
+  }
+  const actividad = m.actividad ?? "una actividad";
+  const concepto = m.concepto ?? "un gasto";
+  const plan = m.plan_id ? `/plans/${m.plan_id}` : null;
+  const gastos = plan ? `${plan}?tab=gastos` : null;
+  const verbo = m.accion === "apuntado" ? "se apuntó a" : "salió de";
+  switch (tipo) {
+    case "actividad_apuntado": return { href: plan, label: `se ha apuntado a ${actividad}.` };
+    case "actividad_salio": return { href: plan, label: `ha salido de ${actividad}.` };
+    case "actividad_anadido": return { href: plan, label: `te añadió a ${actividad}${m.cuando ? ` · ${m.cuando}` : ""}.` };
+    case "actividad_quitado": return { href: plan, label: `te ha quitado de ${actividad}.` };
+    case "gasto_revisar": return { href: gastos, label: `${m.accion === "apuntado" ? "se ha apuntado a" : "ha salido de"} ${actividad}. Revisa el reparto de «${concepto}».` };
+    default: {
+      // gasto_recalculado: con autor («Ana salió de …») o, si es para quien se ha movido, sin él.
+      const cifras = typeof m.importe_antes === "number" && typeof m.importe_despues === "number"
+        ? `: de ${formatMoney(m.importe_antes)} a ${formatMoney(m.importe_despues)} por persona`
+        : "";
+      return { href: gastos, label: `${verbo} ${actividad} y cambia el reparto de «${concepto}»${cifras}.` };
+    }
+  }
+}
+
 /** pago_marcado / pago_confirmado / pago_rechazado: entity_id = {plan_id, plan_titulo, importe, pago_id}. */
 function pagoMeta(tipo: string, entityId: string | null): { href: string; label: string } {
   let importe = "";
@@ -230,7 +262,10 @@ export function NotifItem({
   const added = n.tipo === "plan_added" || n.tipo === "plan_join_request" ? planChatMeta(n.tipo, n.entity_id) : null;
   const isJoinRequest = n.tipo === "plan_join_request" && Boolean(added?.planId && added.userId);
   const pollReopen = n.tipo === "sello_nuevo" ? { href: `/passport/new-stamp?plan=${n.entity_id}`, label: "" } : n.tipo === "poll_reopen" ? pollReopenMeta(n.entity_id) : n.tipo === "poll_draw" ? pollDrawMeta(n.entity_id) : n.tipo.startsWith("pago_") ? pagoMeta(n.tipo, n.entity_id) : n.tipo.startsWith("vuelo_") ? vueloMeta(n.tipo, n.entity_id) : null;
-  const comoFrimee = n.tipo === "recordatorio_deuda" || n.tipo === "sello_nuevo" || n.tipo.startsWith("vuelo_propio_");
+  // Participantes por actividad: el aviso de gasto para quien se ha movido llega sin autor y se firma como Frimee.
+  const actividad = n.tipo.startsWith("actividad_") || n.tipo.startsWith("gasto_") ? actividadMeta(n.tipo, n.entity_id, !n.actor_id) : null;
+  const comoFrimee = n.tipo === "recordatorio_deuda" || n.tipo === "sello_nuevo" || n.tipo.startsWith("vuelo_propio_")
+    || (n.tipo === "gasto_recalculado" && !n.actor_id);
   const router = useRouter();
   const [joinError, setJoinError] = useState(false);
   const handleJoinRequest = async (accept: boolean) => {
@@ -304,14 +339,14 @@ export function NotifItem({
                 <>
                   <span className="font-[var(--fw-semibold)] text-[var(--primary)]">Frimee</span>
                   {" "}
-                  <span className="text-muted">{n.tipo.startsWith("vuelo_propio_") ? pollReopen?.label : n.tipo === "sello_nuevo" ? "Tu último viaje ya tiene sello en el pasaporte." : recordatorioDeudaLabel(n.entity_id)}</span>
+                  <span className="text-muted">{actividad ? actividad.label : n.tipo.startsWith("vuelo_propio_") ? pollReopen?.label : n.tipo === "sello_nuevo" ? "Tu último viaje ya tiene sello en el pasaporte." : recordatorioDeudaLabel(n.entity_id)}</span>
                 </>
               ) : (
                 <>
                   {/* «Falta tu voto en …» reads on its own, without who reopened it. */}
                   {n.tipo !== "poll_reopen" && <><span className="font-[var(--fw-semibold)]">{n.actor_nombre ?? "Alguien"}</span>{" "}</>}
                   <span className="text-muted">
-                    {added ? added.label : pollReopen ? pollReopen.label : normalizeNotificationText(n.tipo === "recordatorio" ? recordatorioLabel(n.entity_id) : (TIPO_LABELS[n.tipo] ?? n.tipo))}
+                    {added ? added.label : actividad ? actividad.label : pollReopen ? pollReopen.label : normalizeNotificationText(n.tipo === "recordatorio" ? recordatorioLabel(n.entity_id) : (TIPO_LABELS[n.tipo] ?? n.tipo))}
                   </span>
                 </>
               )}
@@ -327,6 +362,15 @@ export function NotifItem({
               className="shrink-0 rounded-full border border-app px-3 py-1 text-[14px] font-[var(--fw-semibold)] text-app transition-opacity hover:opacity-80"
             >
               Ver plan
+            </button>
+          )}
+          {actividad?.href && (
+            <button
+              type="button"
+              onClick={() => (onNavigate ? onNavigate(actividad.href!) : router.push(actividad.href!))}
+              className="shrink-0 rounded-full border border-app px-3 py-1 text-[14px] font-[var(--fw-semibold)] text-app transition-opacity hover:opacity-80"
+            >
+              {n.tipo === "gasto_revisar" ? "Revisar gasto" : "Ver"}
             </button>
           )}
           {pollReopen?.href && (
