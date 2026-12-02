@@ -66,7 +66,7 @@
 .wg-foot { display: flex; align-items: center; gap: 12px; padding: 12px 16px max(24px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); flex: none; }
 .wg-panel--pop .wg-foot { padding: 10px 0 0; margin-top: 8px; }
 .wg-foot-t { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wg-fbtn { height: 46px; padding: 0 20px; border-radius: 8px; background: var(--wg-fill); color: var(--wg-on-fill); font-size: 15px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.wg-fbtn { gap: 8px; height: 46px; padding: 0 20px; border-radius: 8px; background: var(--wg-fill); color: var(--wg-on-fill); font-size: 15px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .wg-panel--pop .wg-fbtn { height: 40px; }
 .wg-fbtn:disabled { background: var(--wg-field); color: var(--text-secondary); cursor: not-allowed; }
 .wg-skl { background: var(--wg-field); border-radius: 6px; animation: wg-pulso 1600ms ease-in-out infinite; }
@@ -77,6 +77,45 @@
 /* Marcas pequeñas (itinerario, detalle) */
 .wg-badge { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 .wg-notgoing { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 9999px; border: 1px dashed var(--border-strong); color: var(--text-secondary); font-size: 12px; font-weight: 600; white-space: nowrap; }
+
+/* Botones y avisos compartidos */
+.wg-gbtn { height: 46px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--border-strong); color: var(--text-primary); font-size: 15px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+.wg-gbtn:hover { background: var(--wg-field); }
+.wg-gbtn:disabled { color: var(--text-secondary); border-color: var(--border); cursor: not-allowed; background: none; }
+.wg-w { width: 100%; flex: 1; }
+.wg-tbtn--mute { color: var(--text-secondary); }
+.wg-ib--s { color: var(--text-secondary); }
+.wg-ib:disabled { opacity: .5; cursor: not-allowed; }
+.wg-lbl { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--text-secondary); }
+.wg-off { display: flex; gap: 10px; align-items: center; padding: 8px 12px; margin-bottom: 12px; border-radius: 8px; background: var(--wg-field); border: 1px solid var(--border-strong); font-size: 14px; line-height: 1.4; }
+
+/* Sección «Quién va» del detalle */
+.wg-ps { margin-top: 14px; }
+.wg-ps-head { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.wg-ps-grp { margin-top: 14px; padding-bottom: 4px; }
+.wg-ps-empty { display: flex; gap: 12px; align-items: center; min-height: 56px; }
+.wg-ps-list { list-style: none; margin: 0; padding: 0; }
+.wg-ps-row { display: flex; align-items: center; gap: 12px; min-height: 52px; border-bottom: 1px solid var(--border); }
+.wg-ps-sum { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; text-align: left; border-radius: 8px; }
+.wg-ps-sum:hover { background: var(--wg-field); }
+.wg-cnf { margin-top: 10px; padding: 12px 14px 4px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface); outline: none; }
+.wg-cnf:focus-visible { box-shadow: 0 0 0 2px var(--primary); }
+.wg-cnf-t { font-size: 15px; font-weight: 600; margin: 0; }
+.wg-cnf-s { font-size: 13px; line-height: 1.45; color: var(--text-secondary); margin: 6px 0 0; }
+.wg-cnf-a { display: flex; justify-content: flex-end; gap: 16px; }
+
+/* Banda ámbar de solape (no bloquea) */
+.wg-amb { display: flex; gap: 10px; align-items: flex-start; padding: 10px 8px 4px 12px; border-radius: 8px; background: var(--wg-warn-bg); border: 1px solid var(--wg-warn-border); color: var(--text-primary); }
+.wg-amb--plain { margin-top: 10px; padding-bottom: 10px; }
+.wg-amb-ic { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--wg-warn); }
+.wg-amb-t { font-size: 14px; font-weight: 600; line-height: 1.4; margin: 0; }
+.wg-amb-s { font-size: 13px; line-height: 1.4; color: var(--text-secondary); margin: 2px 0 0; }
+.wg-amb .wg-tbtn { margin-top: -4px; }
+.wg-amb-list { list-style: none; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--wg-warn-border); }
+.wg-amb-row { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid var(--wg-warn-border); }
+.wg-amb-row:last-child { border-bottom: 0; }
+.wg-amb-row .wg-tbtn { margin-top: 0; }
+.wg-amb-av { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; font-size: 11px; font-weight: 600; background: var(--surface-2); border: 1px solid var(--border); }
 
 @media (prefers-reduced-motion: reduce) {
   .wg-panel--sheet { animation: wg-fade 120ms linear both; }

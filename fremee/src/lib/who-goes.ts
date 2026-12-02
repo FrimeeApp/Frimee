@@ -16,6 +16,8 @@ export type WhoGoesConflict = {
   actividad: string;
   /** Opcional: «21:00 – 23:00». */
   horas?: string;
+  /** Id de la otra actividad, para «Ver actividad». */
+  subplanId?: number;
 };
 
 export function firstName(nombre: string): string {
