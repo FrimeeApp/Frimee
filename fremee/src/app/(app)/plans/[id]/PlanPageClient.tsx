@@ -37,6 +37,9 @@ import { BudgetSheet } from "./_components/BudgetBits";
 import { GastosPdfModal } from "./_components/GastosPdfModal";
 import type { PdfInput } from "@/lib/gastos-pdf";
 import { AddSubplanSheet, TRANSPORT_MAP, type AddSheetProps } from "./_components/AddSubplanSheet";
+import type { ParticipantsExpenses } from "@/components/plans/participants/ParticipantsSection";
+import { setParticipanteEndpoint } from "@/services/api/endpoints/participantes.endpoint";
+import { sharesPeople } from "@/components/plans/participants/participantsModel";
 import { isoDateOnly, groupByDay, normalizeDateKey, summarizeRecipients, getOccupiedIntervals, timeToMin, mergeIntervals, type Interval } from "./_components/plan-utils";
 import { useModalCloseAnimation } from "@/hooks/useModalCloseAnimation";
 import { CloseButton } from "@/components/ui/IconButton";
@@ -461,6 +464,40 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     void syncPlanWidget(user.id);
   }, [user?.id, plan?.id]);
 
+  /** Apuntarte a una actividad desde el itinerario (sale desde Editar, con confirmación). */
+  const joinActivity = async (row: SubplanRow) => {
+    if (!user?.id || !plan) return;
+    try {
+      const res = await setParticipanteEndpoint(row.id, user.id, true);
+      const recalc = res.gastos.filter((g) => g.resultado === "recalculado").length;
+      toast(
+        recalc > 0
+          ? `Te has apuntado a ${row.titulo}. Se ha recalculado el reparto de ${recalc} ${recalc === 1 ? "gasto" : "gastos"}.`
+          : `Te has apuntado a ${row.titulo}`,
+        "success",
+      );
+      fetchSubplanes(plan.id).then(applyLoadedSubplanes).catch(console.error);
+    } catch {
+      toastError("No se pudo apuntarte. Comprueba la conexión y vuelve a intentarlo.");
+    }
+  };
+
+  /** Los gastos de una actividad, para el aviso al salir de ella. */
+  const activityExpensesOf = (subplanId: number): ParticipantsExpenses | undefined => {
+    const rows = gastos.filter((g) => g.subplan_id === subplanId && g.estado === "CONFIRMADO");
+    if (rows.length === 0) return undefined;
+    const payers = [...new Set(rows.map((g) => g.pagado_por_user_id))];
+    const payerName = (rows[0].pagado_por_nombre ?? rows[0].pagado_por_username ?? "").trim().split(/\s+/)[0];
+    const myShare = rows.reduce((sum, g) => sum + (g.partes ?? []).filter((p) => p.user_id === user?.id).reduce((a, p) => a + Number(p.importe), 0), 0);
+    return {
+      count: rows.length,
+      total: rows.reduce((sum, g) => sum + Number(g.total), 0),
+      currency: rows[0].moneda,
+      paidBy: payers.length === 1 && payerName ? payerName : "quien pagó",
+      myShare: myShare > 0 ? myShare : undefined,
+    };
+  };
+
   const expenseSummary = useMemo(() => {
     const confirmedExpenses = gastos.filter((gasto) => gasto.estado === "CONFIRMADO");
     const currency = confirmedExpenses[0]?.moneda ?? "EUR";
@@ -477,8 +514,12 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
 
     const participantIds = new Set<string>();
     confirmedExpenses.forEach((gasto) => {
-      participantIds.add(gasto.pagado_por_user_id);
-      gasto.partes?.forEach((parte) => participantIds.add(parte.user_id));
+      // Las partes solo guardan a quienes NO pagaron. Quien pagó participa si le queda algo más que el redondeo
+      // (si salió de la actividad antes de que acabara, solo le quedan céntimos): así «Entre los N» cuenta a quien reparte de verdad.
+      const partes = gasto.partes ?? [];
+      const paidShare = Number(gasto.total) - partes.reduce((sum, parte) => sum + Number(parte.importe), 0);
+      if (partes.length === 0 || paidShare > 0.01 * (partes.length + 1)) participantIds.add(gasto.pagado_por_user_id);
+      partes.forEach((parte) => participantIds.add(parte.user_id));
     });
 
     const categoriesMap = new Map<
@@ -797,8 +838,9 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
   const missingLegs = useMemo(() => {
     if (!subplanesReady) return [];
     const openDayItems = [...openDays].map((key) => itinerary.days.get(key)?.starts ?? []).filter((items) => items.length > 0);
-    return findMissingLegs(openDayItems.map((items) => items.map((s) => ({
+    return findMissingLegs(openDayItems.map((items) => items.map((s, i) => ({
       id: s.id,
+      sharesWithPrev: i === 0 || sharesPeople(items[i - 1], s),
       isTransport: TIPOS_TRANSPORTE.includes(s.tipo),
       transporte: s.transporte_llegada,
       hasLeg: Boolean(s.duracion_viaje || s.distancia_viaje),
@@ -858,6 +900,13 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     const channel = supabase
       .channel(createRealtimeTopic("subplan-changes", planId))
       .on("postgres_changes", { event: "*", schema: "public", table: "subplan", filter: `plan_id=eq.${planId}` }, () => {
+        clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(() => {
+          fetchSubplanes(planId).then(applyLoadedSubplanes).catch(console.error);
+        }, 300);
+      })
+      // Quién va a cada actividad (la tabla no lleva plan_id: solo llegan las filas de tus planes, por la RLS).
+      .on("postgres_changes", { event: "*", schema: "public", table: "subplan_usuarios" }, () => {
         clearTimeout(reloadTimer);
         reloadTimer = setTimeout(() => {
           fetchSubplanes(planId).then(applyLoadedSubplanes).catch(console.error);
@@ -1342,6 +1391,8 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                 {/* Left column — itinerary */}
                 <div className="flex-1 min-w-0">
                   <Itinerary
+                    planId={plan.id}
+                    onJoin={joinActivity}
                     model={itinerary}
                     finished={isPast}
                     canEdit={canAdd}
@@ -1683,6 +1734,9 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
           onSaved={handleSubplanSaved}
           onDeleted={handleSubplanDeleted}
           gastosCount={editingSubplan ? gastos.filter((g) => g.subplan_id === editingSubplan.id).length : 0}
+          isAdmin={isAdmin}
+          activityExpenses={editingSubplan ? activityExpensesOf(editingSubplan.id) : undefined}
+          onParticipantsChanged={() => { fetchSubplanes(plan.id).then(applyLoadedSubplanes).catch(console.error); }}
           initialTitulo={addSheetInitialTitulo}
           initialDate={addSheetInitialDate}
           initialHora={addSheetInitialHora}

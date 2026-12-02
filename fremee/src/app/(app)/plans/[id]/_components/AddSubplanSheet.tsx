@@ -13,13 +13,21 @@ import {
 } from "@/services/api/endpoints/subplanes.endpoint";
 import { loadGoogleMapsScript } from "@/lib/googleMaps";
 import LocationAutocomplete, { type Coords } from "@/components/plans/LocationAutocomplete";
-import { isoDateOnly, timeToMin, getOccupiedIntervals } from "./plan-utils";
+import { isoDateOnly, timeToMin } from "./plan-utils";
 import { useModalCloseAnimation } from "@/hooks/useModalCloseAnimation";
 import { TimePicker } from "@/components/ui/TimePicker";
 import { DiscardChangesDialog } from "@/components/ui/DiscardChangesDialog";
 import { Wizard, WizardSection, WizardSummary } from "@/components/ui/Wizard";
 import { useToast } from "@/components/ui/Toaster";
 import { itineraryDayId } from "@/components/plans/itinerary/Itinerary";
+import { useAuth } from "@/providers/AuthProvider";
+import { WhoGoes, WhoGoesBadge } from "@/components/plans/participants/WhoGoes";
+import { OverlapNotice } from "@/components/plans/participants/OverlapNotice";
+import { fetchSolapesEndpoint, setParticipanteEndpoint } from "@/services/api/endpoints/participantes.endpoint";
+import { ParticipantsSection, participantsErrorText, type ParticipantsExpenses } from "@/components/plans/participants/ParticipantsSection";
+import { goingIds } from "@/components/plans/participants/participantsModel";
+import { relevantConflicts, type WhoGoesConflict } from "@/lib/who-goes";
+import { usePlanPeople } from "@/components/plans/participants/usePlanPeople";
 
 // ── Transport & activity constants ────────────────────────────────────────────
 
@@ -231,11 +239,18 @@ export type AddSheetProps = {
   initialUbicacion?: { nombre: string; lat?: number; lng?: number; buscar?: string };
   initialDate?: string;
   initialSubplan?: SubplanRow | null;
+  /** Para «Quién va» al editar: solo un admin añade o quita a otras personas. */
+  isAdmin?: boolean;
+  /** Gastos de esta actividad, para el aviso al salir. */
+  activityExpenses?: ParticipantsExpenses;
+  /** Tras apuntarse, salir, añadir o quitar: que el plan recargue la lista de actividades. */
+  onParticipantsChanged?: () => void;
 };
 
 export function AddSubplanSheet({
   planId, planStartDate, planEndDate, planTitle, subplanes,
   onClose, onSaved, onDeleted, gastosCount = 0, initialTitulo, initialHora, initialTipo, initialUbicacion, initialDate, initialSubplan,
+  isAdmin = false, activityExpenses, onParticipantsChanged,
 }: AddSheetProps) {
   const { isClosing, requestClose } = useModalCloseAnimation(onClose);
   const { toast } = useToast();
@@ -257,9 +272,12 @@ export function AddSubplanSheet({
 
   const initialStartDate = initialSubplan ? toLocalDate(initialSubplan.inicio_at) : null;
   const initialEndDate   = initialSubplan ? toLocalDate(initialSubplan.fin_at) : null;
+  // Un plan en curso abre en el día de hoy (si no se pide otro día).
+  const [todayKey] = useState(() => toLocalDate(new Date().toISOString()));
   const defaultDate =
     initialStartDate && initialStartDate >= minDate && initialStartDate <= maxDate ? initialStartDate :
     initialDate && initialDate >= minDate && initialDate <= maxDate ? initialDate :
+    todayKey >= minDate && todayKey <= maxDate ? todayKey :
     minDate;
   const horaFromMessage = !initialSubplan && initialHora && /^\d{2}:\d{2}$/.test(initialHora) ? initialHora : null;
   // Hours are optional: a new activity starts without them unless a chat message brought one.
@@ -297,6 +315,19 @@ export function AddSubplanSheet({
   const [deleteGastos,       setDeleteGastos]       = useState(false);
   const [step,               setStep]               = useState(1);
   const [error,              setError]              = useState<string | null>(null);
+  // Quién va: null = todos los miembros del plan (el modo por defecto; los miembros nuevos entran solos).
+  const { user } = useAuth();
+  const { people, status: peopleStatus, reload: reloadPeople } = usePlanPeople(planId);
+  const [participantes,      setParticipantes]      = useState<string[] | null>(null);
+  const allIds = useMemo(() => people.map((p) => p.id), [people]);
+  const whoGoesValue = participantes ?? allIds;
+  // Al editar: quién va ahora (lo que ya había, más lo que se cambie desde esta sección).
+  const [goingOverride, setGoingOverride] = useState<string[] | null>(null);
+  const [partBusy, setPartBusy] = useState(false);
+  const [partError, setPartError] = useState<string | null>(null);
+  const goingNow = goingOverride ?? (initialSubplan ? goingIds(initialSubplan, allIds) : allIds);
+  // Solapes: a quién de los que van ya le coincide otra actividad a esa hora. Solo avisa, nunca bloquea.
+  const [solapes, setSolapes] = useState<WhoGoesConflict[]>([]);
 
   // A place read from a chat message has only a name: find it on Google Places (biased to the trip's
   // destination) and fill the first result in. It stays editable; if nothing is found, the name stays.
@@ -385,22 +416,63 @@ export function AddSubplanSheet({
     setEsperandoFin(false);
   };
 
-  const occupiedIntervals = getOccupiedIntervals(subplanes.filter((s) => s.id !== initialSubplan?.id), fecha);
+  const solapeValido = !sinHora && !finAntesQueInicio && !horasIncompletas && peopleStatus === "ready" && whoGoesValue.length > 0;
+  const solapeInicio = solapeValido ? new Date(`${fecha}T${clampedHoraInicio}:00`).toISOString() : "";
+  const solapeFin = solapeValido ? new Date(`${efectivaFechaFin}T${clampedHoraFin}:00`).toISOString() : "";
+  const solapePersonas = whoGoesValue.join(",");
+  useEffect(() => {
+    if (!solapeInicio || !solapeFin) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      fetchSolapesEndpoint({
+        planId, inicioAt: solapeInicio, finAt: solapeFin,
+        userIds: solapePersonas ? solapePersonas.split(",") : undefined,
+        excluirSubplanId: initialSubplan?.id ?? null,
+      })
+        .then((rows) => {
+          if (cancelled) return;
+          const fmt = (iso: string) => new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", hour12: false });
+          setSolapes(rows.map((r) => ({ personId: r.user_id, actividad: r.titulo, horas: `${fmt(r.inicio_at)} – ${fmt(r.fin_at)}`, subplanId: r.subplan_id })));
+        })
+        .catch(() => { if (!cancelled) setSolapes([]); }); // el aviso es solo informativo: si falla, no se enseña
+    }, 400);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [planId, solapeInicio, solapeFin, solapePersonas, initialSubplan?.id]);
+  const solapesVisibles = solapeInicio ? relevantConflicts(solapes, new Set(whoGoesValue)) : [];
+  const changeParticipants = async (kind: "join" | "leave" | "add" | "remove", ids: string[]) => {
+    if (!initialSubplan || !user) return;
+    setPartBusy(true);
+    setPartError(null);
+    let next = goingNow;
+    let recalculated = 0;
+    try {
+      for (const id of ids) {
+        const va = kind === "join" || kind === "add";
+        const res = await setParticipanteEndpoint(initialSubplan.id, id, va);
+        recalculated += res.gastos.filter((g) => g.resultado === "recalculado").length;
+        next = va ? [...new Set([...next, id])] : next.filter((x) => x !== id);
+      }
+      setGoingOverride(next);
+      onParticipantsChanged?.();
+      const nombre = initialSubplan.titulo;
+      const msg =
+        kind === "join" ? `Te has apuntado a ${nombre}`
+        : kind === "leave" ? `Has salido de ${nombre}`
+        : kind === "add" ? `Has añadido a ${ids.length} ${ids.length === 1 ? "persona" : "personas"} a ${nombre}`
+        : `Has quitado a una persona de ${nombre}`;
+      toast(recalculated > 0 ? `${msg}. Se ha recalculado el reparto de ${recalculated} ${recalculated === 1 ? "gasto" : "gastos"}.` : msg, "success");
+    } catch {
+      setPartError(participantsErrorText(kind, people.find((p) => p.id === ids[0])?.nombre.split(" ")[0]));
+    } finally {
+      setPartBusy(false);
+    }
+  };
   const canStep1 = tipo != null && titulo.trim().length > 0;
   const canStep2 = !finAntesQueInicio && !horasIncompletas;
 
   const handleSubmit = async () => {
     if (saving || !tipo || !canStep1 || !canStep2) return;
     if (fecha < minDate || fecha > maxDate || efectivaFechaFin > maxDate) { setError("La actividad tiene que estar dentro de las fechas del plan."); setStep(2); return; }
-    if (!sinHora && occupiedIntervals.length > 0 && efectivaFechaFin === fecha) {
-      const newFrom = timeToMin(clampedHoraInicio);
-      const newTo   = timeToMin(clampedHoraFin);
-      if (occupiedIntervals.some((b) => newFrom < b.to && newTo > b.from)) {
-        setError("Este horario se solapa con una actividad existente o su tiempo de viaje.");
-        setStep(2);
-        return;
-      }
-    }
 
     setSaving(true);
     setSaveError(null);
@@ -443,7 +515,11 @@ export function AddSubplanSheet({
         await updateSubplan({ subplanId: initialSubplan.id, ...apiInput });
         saved = { ...initialSubplan, ...normalized, ruta_polyline: null, duracion_viaje: null, distancia_viaje: null };
       } else {
-        const newId = await createSubplan({ planId, ...apiInput });
+        const newId = await createSubplan({
+          planId, ...apiInput,
+          // Con todos marcados no se manda lista: la actividad queda en «todos» y los miembros nuevos entran solos.
+          ...(participantes ? { participantes } : {}),
+        });
         saved = {
           id: newId, plan_id: planId, parent_subplan_id: null,
           ...normalized,
@@ -451,6 +527,9 @@ export function AddSubplanSheet({
           duracion_viaje: null, distancia_viaje: null, ruta_polyline: null,
           orden: 0, estado: "ACTIVO",
           creado_por_user_id: "", created_at: new Date().toISOString(),
+          // Hasta que se recargue la lista, «todos» con la lista vacía se lee como «van todos».
+          participantes_modo: participantes ? "elegidos" : "todos",
+          participantes: participantes ? participantes.map((user_id) => ({ user_id, estado: "PARTICIPA" as const })) : [],
         };
       }
       onSaved(saved, initialSubplan ?? undefined);
@@ -490,7 +569,9 @@ export function AddSubplanSheet({
     transporteLlegada: initialSubplan?.transporte_llegada ?? null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), []);
-  const hasProgress = step > 1 || snapshot({
+  // Al editar, solo cuenta haber cambiado algo de verdad (como en Editar gasto y Editar plan): pasar de paso no es un
+  // cambio, y apuntarse, salir, añadir o quitar gente se guarda al momento. Al crear, haber avanzado sí cuenta.
+  const hasProgress = (!isEditing && step > 1) || snapshot({
     titulo: nombreTocado ? titulo : initialSubplan?.titulo ?? initialTitulo ?? "", descripcion, fecha, horaInicio, horaFin, tipo,
     ubicacion: initialUbicacion && !initialSubplan ? initialUbicacion.nombre : ubicacion, transporteLlegada,
   }) !== initialSnapshot;
@@ -728,6 +809,7 @@ export function AddSubplanSheet({
                 <p className="wz-tm mt-2">{fechaFin ? `Termina el ${fechaCorta(fechaFin)} · dura ${duracion}` : `Dura ${duracion}`}</p>
               )}
               {error && <p role="alert" className="wz-aviso">{error}</p>}
+              {solapesVisibles.length > 0 && <OverlapNotice className="mt-3" conflicts={solapesVisibles} people={people} meId={user?.id} />}
             </>
           )}
 
@@ -735,6 +817,36 @@ export function AddSubplanSheet({
             <>
               <h2 className="wz-title" tabIndex={-1}>Últimos detalles</h2>
               <WizardSummary items={summary} />
+              {!isEditing && (
+                <WhoGoes
+                  people={people}
+                  value={whoGoesValue}
+                  onChange={(ids) => setParticipantes(ids.length === allIds.length ? null : ids)}
+                  meId={user?.id}
+                  meNote="Creas la actividad"
+                  status={peopleStatus}
+                  onRetry={reloadPeople}
+                  activityTitle={titulo.trim() || undefined}
+                />
+              )}
+              {isEditing && initialSubplan && user && peopleStatus === "ready" && (
+                <ParticipantsSection
+                  people={people}
+                  going={goingNow}
+                  meId={user.id}
+                  isAdmin={isAdmin}
+                  mode={initialSubplan.participantes_modo}
+                  activityTitle={initialSubplan.titulo}
+                  expenses={activityExpenses}
+                  busy={partBusy}
+                  error={partError}
+                  onJoin={() => void changeParticipants("join", [user.id])}
+                  onLeave={() => void changeParticipants("leave", [user.id])}
+                  onAdd={isAdmin ? (ids) => void changeParticipants("add", ids) : undefined}
+                  onRemove={isAdmin ? (id) => void changeParticipants("remove", [id]) : undefined}
+                />
+              )}
+              {solapesVisibles.length > 0 && <OverlapNotice className="mt-3" conflicts={solapesVisibles} people={people} meId={user?.id} />}
               <WizardSection title="Descripción" optional />
               <div className="wz-fld">
                 <textarea
@@ -768,6 +880,9 @@ export function AddSubplanSheet({
                   <div className="min-w-0 flex-1">
                     <div className="wz-ell text-[15px] font-semibold">{titulo.trim()}</div>
                     {lugarMain && <div className="wz-tm wz-ell">{[lugarMain, splitPlace(ubicacion).secondary.split(",")[0]].filter(Boolean).join(" · ")}</div>}
+                    {!isEditing && peopleStatus === "ready" && (
+                      <div className="mt-1"><WhoGoesBadge people={people} value={whoGoesValue} meId={user?.id} ring="var(--wg-sheet)" /></div>
+                    )}
                     {transporte && hayActividadEseDia && (
                       <div className="wz-tm mt-1 flex items-center gap-1"><transporte.Icon className="size-[13px]" aria-hidden />{transporte.label}</div>
                     )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import Image from "next/image";
 import { Check, MapPin, Pencil, Plus } from "lucide-react";
 import type { SubplanRow } from "@/services/api/endpoints/subplanes.endpoint";
@@ -9,6 +9,9 @@ import { formatCompactRouteDistance, formatCompactRouteDuration } from "@/lib/ro
 import { ACTIVITY_TYPE_OPTIONS, TRANSPORT_LLEGADA, TRANSPORT_MAP } from "@/app/(app)/plans/[id]/_components/AddSubplanSheet";
 import { activityDone, hhmm, spanPill, spanRangeText, startsInMinutes, type Span } from "./itineraryModel";
 import { NowLine } from "./parts";
+import { WhoGoesBadge } from "@/components/plans/participants/WhoGoes";
+import { goingIds, sharesPeople } from "@/components/plans/participants/participantsModel";
+import type { WhoGoesPerson } from "@/lib/who-goes";
 
 type Props = {
   items: SubplanRow[];
@@ -23,6 +26,11 @@ type Props = {
   showNowLine: boolean;
   now: Date;
   addLabel: string;
+  /** Miembros del plan y tú: para «Van 6» y «Tú no vas». */
+  people?: WhoGoesPerson[];
+  meId?: string | null;
+  /** Apuntarte desde el propio itinerario (actividades a las que no vas). */
+  onJoin?: (row: SubplanRow) => Promise<void> | void;
   editingTransporteId: number | null;
   onEditTransporte: (subplanId: number | null) => void;
   onTransporteChange: (subplanId: number, transporte: string | null) => void;
@@ -39,9 +47,20 @@ function TypeIcon({ tipo, className }: { tipo: string; className?: string }) {
 
 /** One day's activities on the hour line, with the travel legs between them. */
 export function DayTimeline({
-  items, spans, readOnly, canEdit, live, pastDay, showNowLine, now, addLabel,
+  items, spans, readOnly, canEdit, live, pastDay, showNowLine, now, addLabel, people = [], meId, onJoin,
   editingTransporteId, onEditTransporte, onTransporteChange, onEdit, onAdd,
 }: Props) {
+  const memberIds = people.map((p) => p.id);
+  const [joiningId, setJoiningId] = useState<number | null>(null);
+  const join = async (row: SubplanRow) => {
+    if (!onJoin || joiningId !== null) return;
+    setJoiningId(row.id);
+    try {
+      await onJoin(row);
+    } finally {
+      setJoiningId(null);
+    }
+  };
   // Days already lived keep the pencil but not «Añadir actividad».
   const showAdd = !readOnly && canEdit && !pastDay;
   // The «Ahora» line goes before the first activity still to start.
@@ -70,6 +89,11 @@ export function DayTimeline({
         const connectorWazeUrl = routeDestination && byRoad ? buildWazeDirectionsUrl(routeDestination) : "";
         const hasTravelMeta = !!(nextItem?.duracion_viaje || nextItem?.distancia_viaje);
         const span = spans.get(s.id);
+        // Sin nadie que vaya de una a otra no hay trayecto: ni «¿Cómo llegas?» ni línea en el mapa.
+        const connected = !nextItem || sharesPeople(s, nextItem);
+        // Quién va: si no vas, el nodo pasa a anillo gris (la marca no depende solo del color: lleva «Tú no vas»).
+        const goingList = goingIds(s, memberIds);
+        const notMine = Boolean(meId) && memberIds.includes(meId!) && !goingList.includes(meId!);
         const done = (live || pastDay) && activityDone(s, now);
         const soon = s.id === soonId ? startsInMinutes(s, now) : null;
 
@@ -107,8 +131,8 @@ export function DayTimeline({
                       <TypeIcon tipo={s.tipo} className="size-[14px]" />
                     </div>
                   ) : (
-                    <div className="relative z-10 mt-[2px] flex h-[24px] w-[24px] items-center justify-center rounded-full border-[2px] border-primary-token bg-app">
-                      <div className="h-[8px] w-[8px] rounded-full bg-primary-token" />
+                    <div className={`relative z-10 mt-[2px] flex h-[24px] w-[24px] items-center justify-center rounded-full border-[2px] bg-app ${notMine ? "border-[var(--border-strong)]" : "border-primary-token"}`}>
+                      {!notMine && <div className="h-[8px] w-[8px] rounded-full bg-primary-token" />}
                     </div>
                   )}
                 </div>
@@ -152,6 +176,22 @@ export function DayTimeline({
                     <p className="mt-[2px] text-body-sm font-[var(--fw-semibold)] text-primary-token">Empieza en {soon} min</p>
                   )}
                   {s.descripcion && <p className="mt-[2px] line-clamp-2 text-body-sm text-muted">{s.descripcion}</p>}
+                  {people.length >= 2 && (
+                    <div className="mt-[6px] flex flex-wrap items-center gap-x-3">
+                      {/* Con el botón «Apuntarme» delante, «Tú no vas» sobra. */}
+                      <WhoGoesBadge people={people} value={goingList} meId={meId} hideNotGoing={Boolean(notMine && onJoin && !readOnly && !pastDay)} />
+                      {notMine && onJoin && !readOnly && !pastDay && (
+                        <button
+                          type="button" className="wg wg-tbtn" style={{ minHeight: 32 }}
+                          disabled={joiningId !== null} aria-busy={joiningId === s.id || undefined}
+                          aria-label={`Apuntarme a ${s.titulo}`}
+                          onClick={() => void join(s)}
+                        >
+                          {joiningId === s.id ? "Apuntándote…" : "Apuntarme"}
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {s.ubicacion_nombre && !s.ubicacion_fin_nombre && (
                     <p className="mt-[4px] flex items-center gap-[4px] text-body-sm text-muted">
                       <MapPin className="size-[13px] shrink-0" aria-hidden />
@@ -174,8 +214,18 @@ export function DayTimeline({
                 </div>
               </div>
 
+              {/* Sin gente en común: solo se sigue la línea del tiempo, sin trayecto */}
+              {nextItem && !connected && (
+                <div className="relative flex gap-0 pb-[var(--space-3)]">
+                  <div className={TIME_COL} />
+                  <div className="relative flex h-[20px] w-[28px] shrink-0 justify-center">
+                    <div className="absolute left-1/2 top-0 bottom-[-12px] w-[1.5px] -translate-x-1/2 bg-[var(--border)]" />
+                  </div>
+                </div>
+              )}
+
               {/* Transport connector between activities */}
-              {nextItem && (
+              {nextItem && connected && (
                 <div className="relative flex gap-0 pb-[var(--space-4)]">
                   <div className={TIME_COL} />
                   <div className="relative flex w-[28px] shrink-0 items-center justify-center">

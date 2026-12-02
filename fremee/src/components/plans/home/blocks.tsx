@@ -269,14 +269,28 @@ function NowAgenda({
   const tomorrow = (extra?.manana ?? []).slice(0, 2);
   const tmr = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const photos = extra?.fotos ?? 0;
+  // Lo de hoy es «lo tuyo»; las actividades del grupo en las que no estás se cuentan aparte.
+  const groupRest = extra?.hoy_resto ?? 0;
   return (
     <>
       <h4 className={`${LABEL} mb-1 mt-4`}>{todayLabel(now)}</h4>
       {today.length ? (
-        <ActivityRows items={today} dense={dense} live />
+        <>
+          <ActivityRows items={today} dense={dense} live />
+          {groupRest > 0 && (
+            <button type="button" onClick={() => onOpen(plan.id, "itinerario")} className={`${SMALL_BTN} mt-1`}>
+              Ver también lo del grupo · {groupRest}
+            </button>
+          )}
+        </>
       ) : (
         <div className="flex flex-wrap items-center gap-2 border-t border-app py-2.5">
-          <p className="mr-auto text-[16px] text-app">Hoy no tenéis nada previsto</p>
+          <p className="mr-auto text-[16px] text-app">{groupRest > 0 ? "Hoy no tienes nada previsto" : "Hoy no tenéis nada previsto"}</p>
+          {groupRest > 0 && (
+            <button type="button" onClick={() => onOpen(plan.id, "itinerario")} className={SMALL_BTN}>
+              Ver lo del grupo · {groupRest}
+            </button>
+          )}
           <button type="button" onClick={() => onOpen(plan.id, "itinerario")} className={SMALL_BTN}>
             <Plus size={16} aria-hidden />
             Añadir actividad

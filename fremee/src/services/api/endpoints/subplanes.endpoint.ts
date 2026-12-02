@@ -13,6 +13,12 @@ export function isTipoSubplan(v: unknown): v is TipoSubplan {
   return typeof v === "string" && TIPOS_SUBPLAN.has(v);
 }
 
+/** Quién va a una actividad: «PARTICIPA» va, «RECHAZADO» no va (tabla subplan_usuarios). */
+export type ParticipanteEstado = "PARTICIPA" | "RECHAZADO";
+export type ParticipanteRow = { user_id: string; estado: ParticipanteEstado };
+/** todos: van los miembros del plan · elegidos: lista a mano · abierta: se apunta quien quiera. */
+export type ParticipantesModo = "todos" | "elegidos" | "abierta";
+
 export type SubplanRow = {
   id: number;
   plan_id: number;
@@ -39,13 +45,20 @@ export type SubplanRow = {
   estado: string;
   creado_por_user_id: string;
   created_at: string;
+  participantes_modo: ParticipantesModo;
+  participantes: ParticipanteRow[];
 };
 
 export async function fetchSubplanes(planId: number): Promise<SubplanRow[]> {
   const supabase = createBrowserSupabaseClient();
   const { data, error } = await supabase.rpc("fn_subplan_list", { p_plan_id: planId });
   if (error) throw error;
-  return (data ?? []) as SubplanRow[];
+  // Sin participantes (la base de datos aún sin migrar): se trata como «todos».
+  return ((data ?? []) as SubplanRow[]).map((row) => ({
+    ...row,
+    participantes_modo: row.participantes_modo ?? "todos",
+    participantes: row.participantes ?? [],
+  }));
 }
 
 export type CreateSubplanParams = {
@@ -66,6 +79,10 @@ export type CreateSubplanParams = {
   ubicacionFinLng?: number | null;
   transporteLlegada?: string | null;
   parentSubplanId?: number | null;
+  /** Quién va. Sin lista, van todos los miembros del plan. */
+  participantes?: string[];
+  /** «abierta» empieza solo con quien la crea; con lista y sin modo es «elegidos». */
+  modo?: ParticipantesModo;
 };
 
 export async function createSubplan(params: CreateSubplanParams): Promise<number> {
@@ -88,6 +105,9 @@ export async function createSubplan(params: CreateSubplanParams): Promise<number
     p_ubicacion_fin_lng:        params.ubicacionFinLng ?? null,
     p_transporte_llegada:       params.transporteLlegada ?? null,
     p_parent_subplan_id:        params.parentSubplanId ?? null,
+    // Solo se mandan si se eligen: así una actividad normal sigue siendo «todos» sin tocar nada.
+    ...(params.participantes ? { p_participantes: params.participantes } : {}),
+    ...(params.modo ? { p_modo: params.modo } : {}),
   });
   if (error) throw error;
   const subplanId = data as number;

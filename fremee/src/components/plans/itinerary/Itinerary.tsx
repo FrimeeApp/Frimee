@@ -4,6 +4,8 @@ import { useState, type ReactNode } from "react";
 import type { SubplanRow } from "@/services/api/endpoints/subplanes.endpoint";
 import { formatMoney } from "@/lib/formatters";
 import { DayTimeline } from "./DayTimeline";
+import { useAuth } from "@/providers/AuthProvider";
+import { usePlanPeople } from "@/components/plans/participants/usePlanPeople";
 import {
   dayCountText, dayLabel, dayRangeLabel, foldText, pastText,
   type Entry, type ItineraryDay, type ItineraryModel,
@@ -13,6 +15,7 @@ import {
 } from "./parts";
 
 type Props = {
+  planId: number;
   model: ItineraryModel;
   finished: boolean;
   canEdit: boolean;
@@ -25,6 +28,8 @@ type Props = {
   onEditTransporte: (subplanId: number | null) => void;
   onTransporteChange: (subplanId: number, transporte: string | null) => void;
   onEdit: (row: SubplanRow) => void;
+  /** Apuntarte a una actividad desde el itinerario. */
+  onJoin?: (row: SubplanRow) => Promise<void> | void;
   onAdd: (dateKey?: string) => void;
   onOpenAlbum: () => void;
 };
@@ -35,6 +40,9 @@ export const itineraryDayId = (key: string) => `itinerario-dia-${key}`;
 export function Itinerary(props: Props) {
   const { model, finished, canEdit, openDays, onToggleDay, onOpenDays, dayExpenses, onEdit, onAdd } = props;
   const now = useNow(model.during);
+  // Quién va a cada actividad: los miembros del plan y yo.
+  const { people } = usePlanPeople(props.planId);
+  const { user } = useAuth();
   // Folded runs the user unfolded («3 días libres», «Hechos»).
   const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set());
   const editable = !finished && canEdit;
@@ -51,6 +59,9 @@ export function Itinerary(props: Props) {
       showNowLine={day.today}
       now={now}
       addLabel={`Añadir actividad en ${dayLabel(day.key)}`}
+      people={people}
+      meId={user?.id}
+      onJoin={props.onJoin}
       editingTransporteId={props.editingTransporteId}
       onEditTransporte={props.onEditTransporte}
       onTransporteChange={props.onTransporteChange}

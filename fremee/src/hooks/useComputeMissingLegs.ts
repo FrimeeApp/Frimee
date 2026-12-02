@@ -15,6 +15,8 @@ export type LegStop = {
   hasLeg: boolean;
   at: LatLng | null;
   end: LatLng | null;
+  /** Alguien va a esta actividad y a la anterior; si no, no hay trayecto (por defecto sí). */
+  sharesWithPrev?: boolean;
 };
 
 export type LegRequest = { destId: number; key: string; from: LatLng; to: LatLng; mode: string };
@@ -24,7 +26,7 @@ export function findMissingLegs(days: LegStop[][]): LegRequest[] {
   const legs: LegRequest[] = [];
   for (const stops of days) {
     stops.forEach((dest, idx) => {
-      if (idx === 0 || !dest.transporte || dest.hasLeg || !dest.at) return;
+      if (idx === 0 || !dest.transporte || dest.hasLeg || !dest.at || dest.sharesWithPrev === false) return;
       const prev = stops.at(idx - 1);
       const from = prev ? (prev.isTransport && prev.end ? prev.end : prev.at) : null;
       if (!from) return;

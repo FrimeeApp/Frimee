@@ -17,6 +17,7 @@ import {
   type GastoItemInput,
 } from "@/services/api/endpoints/gastos.endpoint";
 import { fetchSubplanes, type SubplanRow } from "@/services/api/endpoints/subplanes.endpoint";
+import { goingIds } from "@/components/plans/participants/participantsModel";
 import { createBrowserSupabaseClient } from "@/services/supabase/client";
 import type { OcrResult } from "@/app/api/receipts/ocr/route";
 import { todayISO } from "@/lib/form-helpers";
@@ -150,6 +151,7 @@ export default function AddGastoSheet({ planId, userId, planName, gasto, initial
   const [categorias, setCategorias] = useState<CategoriaGasto[]>([]);
   const [subplanes, setSubplanes] = useState<SubplanRow[]>([]);
   const [subplanId, setSubplanId] = useState<number | null>(seed?.subplanId ?? null);
+  const [actividadCambiada, setActividadCambiada] = useState(false);
   /** Fields Frimee filled from the ticket and nobody has touched since. */
   const [delTicket, setDelTicket] = useState<Set<"importe" | "concepto" | "fecha">>(new Set());
 
@@ -207,6 +209,26 @@ export default function AddGastoSheet({ planId, userId, planName, gasto, initial
   const participantes = useMemo(() => miembros.filter((m) => seleccionados.has(m.user_id)), [miembros, seleccionados]);
   const n = participantes.length;
   const pagador = miembros.find((m) => m.user_id === pagadoPor);
+
+  // Con una actividad elegida, «Pagó» y «Entre quién» solo ofrecen a quienes van a ella. Al editar un gasto
+  // existente se respeta su reparto hasta que se cambia la actividad.
+  const subplan = subplanes.find((sp) => sp.id === subplanId) ?? null;
+  const filtraPorActividad = Boolean(subplan) && (!editing || actividadCambiada);
+  const elegibles = useMemo(() => {
+    if (!subplan || !filtraPorActividad) return miembros;
+    const van = new Set(goingIds(subplan, miembros.map((m) => m.user_id)));
+    return miembros.filter((m) => van.has(m.user_id));
+  }, [subplan, filtraPorActividad, miembros]);
+
+  /** Elige la actividad (o ninguna) y ajusta quién paga y el reparto a quienes van. */
+  const elegirActividad = (id: number | null) => {
+    setSubplanId(id);
+    setActividadCambiada(true);
+    const sp = subplanes.find((x) => x.id === id) ?? null;
+    const lista = sp ? new Set(goingIds(sp, miembros.map((m) => m.user_id))) : new Set(miembros.map((m) => m.user_id));
+    setSeleccionados(new Set(miembros.filter((m) => lista.has(m.user_id)).map((m) => m.user_id)));
+    if (!lista.has(pagadoPor)) setPagadoPor(lista.has(userId) ? userId : ([...lista][0] ?? userId));
+  };
   const fmt = (v: number) => formatMoney(v, moneda);
 
   // ── ticket ──
@@ -469,9 +491,9 @@ export default function AddGastoSheet({ planId, userId, planName, gasto, initial
 
   const grupo = grupoDe(categoriaId);
   const subcats = grupo.ids.map((id) => categorias.find((c) => c.id === id)).filter((c): c is CategoriaGasto => Boolean(c));
-  const miembrosVisibles = miembros.length > 8 && buscar.trim()
-    ? miembros.filter((m) => `${m.nombre ?? ""} ${m.username ?? ""}`.toLowerCase().includes(buscar.trim().toLowerCase()))
-    : miembros;
+  const miembrosVisibles = elegibles.length > 8 && buscar.trim()
+    ? elegibles.filter((m) => `${m.nombre ?? ""} ${m.username ?? ""}`.toLowerCase().includes(buscar.trim().toLowerCase()))
+    : elegibles;
 
   const summary = [
     { key: "c", label: titulo.trim() },
@@ -649,7 +671,7 @@ export default function AddGastoSheet({ planId, userId, planName, gasto, initial
                   <WizardSelect
                     label="Actividad del plan" value={subplanId ?? 0}
                     options={[{ value: 0, label: "Sin actividad" }, ...subplanes.map((s) => ({ value: s.id, label: s.titulo }))]}
-                    onChange={(v) => setSubplanId(v || null)}
+                    onChange={(v) => elegirActividad(v || null)}
                   />
                 </>
               )}
@@ -660,7 +682,10 @@ export default function AddGastoSheet({ planId, userId, planName, gasto, initial
             <>
               <h2 className="wz-title" tabIndex={-1}>¿Quién paga?</h2>
               <WizardSummary items={summary} />
-              {miembros.length > 8 && (
+              {filtraPorActividad && subplan && (
+                <p className="wz-tm mt-2">Solo quienes van a {subplan.titulo} · {elegibles.length} de {miembros.length}</p>
+              )}
+              {elegibles.length > 8 && (
                 <div className="wz-fld mt-4" data-no-enter="">
                   <Search className="size-[18px] shrink-0 text-[var(--text-secondary)]" aria-hidden />
                   <input aria-label="Buscar personas" placeholder="Buscar personas" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
@@ -686,10 +711,10 @@ export default function AddGastoSheet({ planId, userId, planName, gasto, initial
                 title="Entre quién se reparte"
                 extra={
                   <button
-                    type="button" className="wz-link" aria-pressed={n === miembros.length}
-                    onClick={() => setSeleccionados(n === miembros.length ? new Set() : new Set(miembros.map((m) => m.user_id)))}
+                    type="button" className="wz-link" aria-pressed={n === elegibles.length}
+                    onClick={() => setSeleccionados(n === elegibles.length ? new Set() : new Set(elegibles.map((m) => m.user_id)))}
                   >
-                    {n === miembros.length ? "Todos" : "Elegir todos"} · {n} de {miembros.length}
+                    {n === elegibles.length ? "Todos" : "Elegir todos"} · {n} de {elegibles.length}
                   </button>
                 }
               />

@@ -24,7 +24,10 @@ export type InicioPlanExtra = {
   chat_id: string | null;
   no_leidos: number;
   encuestas: InicioEncuesta[];
+  /** Solo las actividades de hoy a las que vas. */
   hoy: InicioActividad[];
+  /** Cuántas actividades de hoy hay en el plan en las que no estás («Ver también lo del grupo · N»). */
+  hoy_resto?: number;
   /** Plan in progress only: first two activities of tomorrow (empty on the last day). */
   manana?: InicioActividad[];
   /** Plan in progress only: album photos and live expenses. */
