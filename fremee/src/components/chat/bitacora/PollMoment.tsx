@@ -73,7 +73,8 @@ function decisionHeadline(question: string, option: string): string {
 }
 
 export type PollPlanAction =
-  | { kind: "add"; label: string; onClick: () => void }
+  /** quiet: the poll does not look like a plan (a text link instead of the big button). */
+  | { kind: "add"; label: string; onClick: () => void; quiet?: boolean }
   | { kind: "done"; label: string; onOpen: () => void };
 
 /**
@@ -367,7 +368,12 @@ export function PollMoment({
         <Bars options={poll.options} counts={shown} total={total} winner={winnerIdx} />
         {votesList}
         <div className="mt-[6px] flex flex-wrap items-center gap-x-[16px]">
-          {planAction?.kind === "add" && (
+          {planAction?.kind === "add" && planAction.quiet && (
+            <button type="button" onClick={planAction.onClick} className="min-h-[44px] text-[14px] font-[var(--fw-semibold)] text-[var(--chat-accent-text)]">
+              {planAction.label}
+            </button>
+          )}
+          {planAction?.kind === "add" && !planAction.quiet && (
             <button type="button" onClick={planAction.onClick} className="mt-[6px] flex min-h-[44px] items-center gap-[8px] rounded-[8px] bg-[var(--primary)] px-[16px] text-[15px] font-[var(--fw-semibold)] text-[var(--bg)] transition-opacity hover:opacity-90">
               <svg aria-hidden viewBox="0 0 24 24" className="size-[16px]" fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round"><path d="M12 3.5 20.5 12 12 20.5 3.5 12Z" /></svg>
               {planAction.label}

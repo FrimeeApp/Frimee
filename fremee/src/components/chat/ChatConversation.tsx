@@ -73,7 +73,7 @@ import { PlaceSheet, ExpenseSheet, InvitePlanSheet } from "@/components/chat/bit
 import { AddToPlanPanel, type PanelPrefill } from "@/components/chat/bitacora/AddToPlanPanel";
 import { PlanMarkLine } from "@/components/chat/bitacora/PlanMarkLine";
 import { CreatePlanFlow, CopySeparator, PlanCreatedMark, useMisPlanIds, type Guarda } from "@/components/chat/bitacora/PlanFromChat";
-import { isSuggestionCandidate } from "@/components/chat/bitacora/sugerencias";
+import { isSuggestionCandidate, looksLikePlanText } from "@/components/chat/bitacora/sugerencias";
 import { uploadAudioBlob, uploadAudioFile, uploadDocumentFile, uploadMediaFile } from "@/services/firebase/upload";
 import { createRealtimeTopic } from "@/lib/realtime";
 import AudioPlayer from "@/components/common/AudioPlayer";
@@ -936,7 +936,9 @@ export function ChatConversation({
     const mo = parseMoment(x.texto);
     if (mo?.type === "hito_plan" && mo.origen_id) anadidos.set(mo.origen_id, mo);
   }
-  const puedePlan = (m: MensajeRow) => canPlan && !sellados.has(m.id) && !anadidos.has(m.id);
+  // En un plan de 3 o más, una encuesta decidida solo la añade un admin (la votación ya fue la decisión).
+  const soloAdminAnade = (m: MensajeRow) => Boolean(planId) && canProposeToGroup(chat.miembros.length) && !iAmAdmin && parseMoment(m.texto)?.type === "poll";
+  const puedePlan = (m: MensajeRow) => canPlan && !sellados.has(m.id) && !anadidos.has(m.id) && !soloAdminAnade(m);
   // Who joined a plan after it was made is not in its mark: ask which plans you are in now.
   const misPlanes = useMisPlanIds(currentUserId, !planId && sellados.size > 0);
   const enSellado = (s: { plan: PlanCreatedMoment }) =>
@@ -972,7 +974,7 @@ export function ChatConversation({
       return;
     }
     // Plan de 3 o más: quien no administra solo puede proponer; el admin elige en el panel.
-    if (canProposeToGroup(chat.miembros.length) && !iAmAdmin) {
+    if (canProposeToGroup(chat.miembros.length) && !iAmAdmin && parseMoment(m.texto)?.type !== "poll") {
       closeOverlays();
       const p = planFrom(m);
       const text = !parseMoment(m.texto) ? m.texto.trim() : "";
@@ -2949,7 +2951,7 @@ export function ChatConversation({
               setAddedToast({ planId: v.planId, planTitulo: mark?.type === "hito_plan" ? mark.plan_titulo ?? "el plan" : "el plan", mensajeId: r.mensaje_id });
             }}
             onCreatePlan={planId ? undefined : (g) => { setAddPanel(null); setCreatePlan({ guarda: g }); }}
-            onPropose={planId && canProposeToGroup(chat.miembros.length) ? (v) => {
+            onPropose={planId && canProposeToGroup(chat.miembros.length) && mo?.type !== "poll" ? (v) => {
               setAddPanel(null);
               setProposeError(null);
               setProposeFrom({ msg: m, initial: { titulo: v.titulo, dia: v.fecha, hora: v.hora, sitio: v.lugar } });
@@ -3683,7 +3685,9 @@ export function ChatConversation({
                 const mark = anadidos.get(msg.id);
                 const planAction: PollPlanAction | null = !winner ? null
                   : mark ? { kind: "done", label: mark.tipo ? `En el plan · ${(MARK_TIPO[mark.tipo] ?? mark.tipo).toLowerCase()}` : "En el plan", onOpen: () => router.push(`/plans/${mark.plan_id}`) }
-                  : puedePlan(msg) ? { kind: "add", label: planId ? "Añadir al plan" : `Crear plan a ${winner}`, onClick: () => addToPlan(msg) }
+                  // En un plan de 3 o más, quien no administra no añade directo: la encuesta ya fue la votación.
+                  : puedePlan(msg) && !(planId && canProposeToGroup(chat.miembros.length) && !iAmAdmin)
+                    ? { kind: "add", label: planId ? "Añadir al plan" : `Crear plan a ${winner}`, onClick: () => addToPlan(msg), quiet: !looksLikePlanText(`${moment.question} ${winner}`) }
                   : null;
                 // Spine (po-sistema): open = small outline; decided = filled; tie = hollow; no votes = grey.
                 const spine = st === "abierta"
