@@ -28,6 +28,8 @@ type Props = {
   onEditTransporte: (subplanId: number | null) => void;
   onTransporteChange: (subplanId: number, transporte: string | null) => void;
   onEdit: (row: SubplanRow) => void;
+  /** Apuntarte a una actividad desde el itinerario. */
+  onJoin?: (row: SubplanRow) => Promise<void> | void;
   onAdd: (dateKey?: string) => void;
   onOpenAlbum: () => void;
 };
@@ -59,6 +61,7 @@ export function Itinerary(props: Props) {
       addLabel={`Añadir actividad en ${dayLabel(day.key)}`}
       people={people}
       meId={user?.id}
+      onJoin={props.onJoin}
       editingTransporteId={props.editingTransporteId}
       onEditTransporte={props.onEditTransporte}
       onTransporteChange={props.onTransporteChange}

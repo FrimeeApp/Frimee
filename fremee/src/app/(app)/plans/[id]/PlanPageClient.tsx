@@ -38,6 +38,7 @@ import { GastosPdfModal } from "./_components/GastosPdfModal";
 import type { PdfInput } from "@/lib/gastos-pdf";
 import { AddSubplanSheet, TRANSPORT_MAP, type AddSheetProps } from "./_components/AddSubplanSheet";
 import type { ParticipantsExpenses } from "@/components/plans/participants/ParticipantsSection";
+import { setParticipanteEndpoint } from "@/services/api/endpoints/participantes.endpoint";
 import { isoDateOnly, groupByDay, normalizeDateKey, summarizeRecipients, getOccupiedIntervals, timeToMin, mergeIntervals, type Interval } from "./_components/plan-utils";
 import { useModalCloseAnimation } from "@/hooks/useModalCloseAnimation";
 import { CloseButton } from "@/components/ui/IconButton";
@@ -461,6 +462,24 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     if (!user?.id) return;
     void syncPlanWidget(user.id);
   }, [user?.id, plan?.id]);
+
+  /** Apuntarte a una actividad desde el itinerario (sale desde Editar, con confirmación). */
+  const joinActivity = async (row: SubplanRow) => {
+    if (!user?.id || !plan) return;
+    try {
+      const res = await setParticipanteEndpoint(row.id, user.id, true);
+      const recalc = res.gastos.filter((g) => g.resultado === "recalculado").length;
+      toast(
+        recalc > 0
+          ? `Te has apuntado a ${row.titulo}. Se ha recalculado el reparto de ${recalc} ${recalc === 1 ? "gasto" : "gastos"}.`
+          : `Te has apuntado a ${row.titulo}`,
+        "success",
+      );
+      fetchSubplanes(plan.id).then(applyLoadedSubplanes).catch(console.error);
+    } catch {
+      toastError("No se pudo apuntarte. Comprueba la conexión y vuelve a intentarlo.");
+    }
+  };
 
   /** Los gastos de una actividad, para el aviso al salir de ella. */
   const activityExpensesOf = (subplanId: number): ParticipantsExpenses | undefined => {
@@ -1367,6 +1386,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                 <div className="flex-1 min-w-0">
                   <Itinerary
                     planId={plan.id}
+                    onJoin={joinActivity}
                     model={itinerary}
                     finished={isPast}
                     canEdit={canAdd}

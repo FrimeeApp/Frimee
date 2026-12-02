@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import Image from "next/image";
 import { Check, MapPin, Pencil, Plus } from "lucide-react";
 import type { SubplanRow } from "@/services/api/endpoints/subplanes.endpoint";
@@ -29,6 +29,8 @@ type Props = {
   /** Miembros del plan y tú: para «Van 6» y «Tú no vas». */
   people?: WhoGoesPerson[];
   meId?: string | null;
+  /** Apuntarte desde el propio itinerario (actividades a las que no vas). */
+  onJoin?: (row: SubplanRow) => Promise<void> | void;
   editingTransporteId: number | null;
   onEditTransporte: (subplanId: number | null) => void;
   onTransporteChange: (subplanId: number, transporte: string | null) => void;
@@ -45,10 +47,20 @@ function TypeIcon({ tipo, className }: { tipo: string; className?: string }) {
 
 /** One day's activities on the hour line, with the travel legs between them. */
 export function DayTimeline({
-  items, spans, readOnly, canEdit, live, pastDay, showNowLine, now, addLabel, people = [], meId,
+  items, spans, readOnly, canEdit, live, pastDay, showNowLine, now, addLabel, people = [], meId, onJoin,
   editingTransporteId, onEditTransporte, onTransporteChange, onEdit, onAdd,
 }: Props) {
   const memberIds = people.map((p) => p.id);
+  const [joiningId, setJoiningId] = useState<number | null>(null);
+  const join = async (row: SubplanRow) => {
+    if (!onJoin || joiningId !== null) return;
+    setJoiningId(row.id);
+    try {
+      await onJoin(row);
+    } finally {
+      setJoiningId(null);
+    }
+  };
   // Days already lived keep the pencil but not «Añadir actividad».
   const showAdd = !readOnly && canEdit && !pastDay;
   // The «Ahora» line goes before the first activity still to start.
@@ -161,8 +173,18 @@ export function DayTimeline({
                   )}
                   {s.descripcion && <p className="mt-[2px] line-clamp-2 text-body-sm text-muted">{s.descripcion}</p>}
                   {people.length >= 2 && (
-                    <div className="mt-[6px]">
+                    <div className="mt-[6px] flex flex-wrap items-center gap-x-3">
                       <WhoGoesBadge people={people} value={goingList} meId={meId} />
+                      {notMine && onJoin && !readOnly && !pastDay && (
+                        <button
+                          type="button" className="wg wg-tbtn" style={{ minHeight: 32 }}
+                          disabled={joiningId !== null} aria-busy={joiningId === s.id || undefined}
+                          aria-label={`Apuntarme a ${s.titulo}`}
+                          onClick={() => void join(s)}
+                        >
+                          {joiningId === s.id ? "Apuntándote…" : "Apuntarme"}
+                        </button>
+                      )}
                     </div>
                   )}
                   {s.ubicacion_nombre && !s.ubicacion_fin_nombre && (
