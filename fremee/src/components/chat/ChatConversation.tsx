@@ -66,6 +66,7 @@ import { getOpenChat, setOpenChat } from "@/lib/open-chat";
 import { CallLine } from "@/components/chat/bitacora/CallLine";
 import { TripSummaryCard, ExpenseCard, PlanItemCard } from "@/components/chat/bitacora/MomentCards";
 import { PlaceCard } from "@/components/chat/bitacora/PlaceCard";
+import { FrimeeGroupSuggestion } from "@/components/chat/bitacora/FrimeeGroupSuggestion";
 import { FrimeeProposal } from "@/components/chat/bitacora/FrimeeProposal";
 import { MessageActions, DiamondIcon } from "@/components/chat/bitacora/MessageActions";
 import { useRouter } from "next/navigation";
@@ -357,7 +358,7 @@ export function ChatConversation({
   useEffect(() => {
     if (missingProposal) void reloadProposals();
   }, [missingProposal, messages.length, reloadProposals]);
-  const [proposeFrom, setProposeFrom] = useState<{ msg: MensajeRow | null; initial?: { titulo?: string; dia?: string; hora?: string; sitio?: string }; suggested?: Array<"titulo" | "dia" | "hora" | "sitio"> } | null>(null);
+  const [proposeFrom, setProposeFrom] = useState<{ msg: MensajeRow | null; sugerencia?: { msg: MensajeRow; data: ProposalMoment }; initial?: { titulo?: string; dia?: string; hora?: string; sitio?: string; tipo?: "abierta" | "todos" }; suggested?: Array<"titulo" | "dia" | "hora" | "sitio"> } | null>(null);
   const [proposeBusy, setProposeBusy] = useState(false);
   const [proposeError, setProposeError] = useState<string | null>(null);
   const [chatInfoError, setChatInfoError] = useState(false);
@@ -701,7 +702,16 @@ export function ChatConversation({
         .slice(-60);
       if (ids.length === 0) return;
       ids.forEach((id) => askedRef.current.add(id));
-      void getSugerenciasEndpoint(chat.chat_id, ids, (asking) => setReading((prev) => new Set([...prev, ...asking])))
+      void getSugerenciasEndpoint(chat.chat_id, ids, (asking) => setReading((prev) => new Set([...prev, ...asking])), (made) => {
+        // @frimee dejó sugerencias en el chat: se muestran aquí y le llegan al resto por el canal.
+        for (const s of made) {
+          const bot: LocalMsg = { id: s.mensaje_id, _key: s.mensaje_id, sender_id: "frimee", sender_nombre: "Frimee", sender_profile_image: null, texto: s.texto, created_at: new Date().toISOString(), tipo: "bot" };
+          sentMsgIdsRef.current.add(s.mensaje_id);
+          void channelRef.current?.send({ type: "broadcast", event: "new_message", payload: bot });
+          setMessages((prev) => (prev.some((m) => m.id === bot.id) ? prev : [...prev, bot]));
+          onNewMessageRef.current(bot);
+        }
+      })
         .then((rows) => setSugerencias((prev) => {
           const next = { ...prev };
           for (const r of rows) next[r.mensaje_id] = r;
@@ -1115,6 +1125,37 @@ export function ChatConversation({
       return `${d.toLocaleDateString("es-ES", { weekday: "short", day: "numeric" })}, ${time}`;
     }
     return null;
+  };
+
+  /** La línea de una sugerencia ya resuelta: «Lucía la propuso al grupo · abierta». */
+  const suggestionLine = (p: ProposalMoment): string | null => {
+    if (p.estado === "pendiente") return null;
+    const who = p.resuelta_por === currentUserId ? "Tú" : p.resuelta_por_nombre ?? "Alguien";
+    if (p.estado === "aceptada") return `${who} la añadió al plan`;
+    if (p.resultado?.startsWith("propuesta_al_grupo:")) {
+      return `${p.resuelta_por === currentUserId ? "Tú la propusiste" : `${who} la propuso`} al grupo · ${p.resultado.endsWith("abierta") ? "abierta" : "con votación"}`;
+    }
+    return `${who} dijo que ahora no`;
+  };
+
+  /** «Abierta» o «Para todos» en la sugerencia de @frimee: abre la hoja con sus datos y el tipo elegido. */
+  const openProposeFromSuggestion = (msg: MensajeRow, p: ProposalMoment, tipo: "abierta" | "todos") => {
+    const pl = p.payload ?? {};
+    const when = typeof pl.inicio === "string" ? new Date(pl.inicio) : null;
+    const madrid = (o: Intl.DateTimeFormatOptions) => when?.toLocaleString("sv-SE", { timeZone: "Europe/Madrid", ...o });
+    setProposeError(null);
+    setProposeFrom({
+      msg: null,
+      sugerencia: { msg, data: p },
+      initial: {
+        titulo: p.titulo,
+        dia: when ? madrid({ year: "numeric", month: "2-digit", day: "2-digit" }) : undefined,
+        hora: when ? madrid({ hour: "2-digit", minute: "2-digit", hour12: false }) : undefined,
+        sitio: typeof pl.lugar === "string" ? pl.lugar : undefined,
+        tipo,
+      },
+      suggested: ["titulo", "dia", "hora", "sitio"],
+    });
   };
 
   const resolveProposal = async (msg: MensajeRow, p: ProposalMoment, accept: boolean) => {
@@ -2696,7 +2737,7 @@ export function ChatConversation({
       // A loaded message knows its current state (a poll closed, a proposal accepted or dismissed).
       const loaded = loadedReal.find((m) => m.id === h.id);
       const mo = loaded ? parseMoment(loaded.texto) : null;
-      if (mo?.type === "propuesta" && mo.estado === "descartada") continue;
+      if (mo?.type === "propuesta" && (mo.estado === "descartada" || mo.sugerida)) continue;
       // Proponer al grupo: abierta o aprobada cuentan; rechazada, empate o retirada ya no (estado en vivo).
       if (mo?.type === "propuesta_grupo") {
         const v = proposals.views.get(mo.proposal_id);
@@ -2721,7 +2762,7 @@ export function ChatConversation({
       }
       const mo = parseMoment(m.texto);
       if (mo?.type === "poll") { if (mo.resultado !== "sin_votos") rulerMarks.push({ kind: "hito", id: m.id, ord, label: mo.question, decided: pollDecided(mo) }); }
-      else if (mo?.type === "propuesta" && mo.estado !== "descartada") rulerMarks.push({ kind: "hito", id: m.id, ord, label: mo.titulo, decided: mo.estado === "aceptada" });
+      else if (mo?.type === "propuesta" && mo.estado !== "descartada" && !mo.sugerida) rulerMarks.push({ kind: "hito", id: m.id, ord, label: mo.titulo, decided: mo.estado === "aceptada" });
       else if (mo?.type === "propuesta_grupo") {
         const v = proposals.views.get(mo.proposal_id);
         if (!v || v.row.estado === "abierta" || v.row.estado === "aprobada") rulerMarks.push({ kind: "hito", id: m.id, ord, label: v?.moment.titulo ?? "Propuesta al grupo", decided: v?.row.estado === "aprobada" });
@@ -2881,6 +2922,18 @@ export function ChatConversation({
             const r = await crearPropuestaEndpoint({ planId, chatId: chat.chat_id, tipo: d.tipo, objeto: d.objeto, payload });
             showMyServerMessage(r.mensaje_id, r.texto);
             void proposals.reload();
+            // La sugerencia de @frimee de la que viene queda como «propuesta al grupo» (resultado = el tipo).
+            const sug = proposeFrom.sugerencia;
+            if (sug && d.objeto === "actividad") {
+              const meName = (chat.miembros.find((m) => m.id === currentUserId)?.nombre ?? "").split(" ")[0] || "Alguien";
+              void resolverPropuestaEndpoint(sug.msg.id, "descartada", `propuesta_al_grupo:${d.tipo}`)
+                .then((claimed) => {
+                  if (!claimed) return;
+                  const done: ProposalMoment = { ...sug.data, estado: "descartada", resuelta_por: currentUserId, resuelta_por_nombre: meName, resuelta_at: new Date().toISOString(), resultado: `propuesta_al_grupo:${d.tipo}` };
+                  replaceMsgTexto(sug.msg.id, JSON.stringify(done));
+                })
+                .catch((e) => logError("Error marcando la sugerencia", e));
+            }
             setProposeFrom(null);
           } catch (e) {
             const msg = (e as { message?: string })?.message ?? "";
@@ -3346,6 +3399,16 @@ export function ChatConversation({
                 <PlanItemCard data={moment} isMe={isMe} tripStart={planId === moment.plan_id ? planInfo?.inicio_at : null} />
               ) : moment?.type === "lugar" ? (
                 <PlaceCard data={moment} title={isMe ? "Compartiste un sitio" : `${msg.sender_nombre.split(" ")[0]} compartió un sitio`} time={msgTime} />
+              ) : moment?.type === "propuesta" && moment.sugerida && moment.kind === "actividad" ? (
+                <FrimeeGroupSuggestion
+                  reply=""
+                  titulo={moment.titulo}
+                  detalle={moment.detalle}
+                  memberCount={chat.miembros.length}
+                  resolved={suggestionLine(moment)}
+                  onPropose={(tipo) => openProposeFromSuggestion(msg, moment, tipo)}
+                  onDismiss={() => resolveProposal(msg, moment, false)}
+                />
               ) : moment?.type === "propuesta" ? (
                 <FrimeeProposal
                   data={moment}

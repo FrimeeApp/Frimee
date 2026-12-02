@@ -433,7 +433,13 @@ export type Sugerencia = {
  * Suggestions for some messages: the stored ones are read directly (RLS: members); only the missing
  * ones go to the chat-sugerencias function, which asks Claude and stores them for everybody.
  */
-export async function getSugerenciasEndpoint(chatId: string, ids: number[], onAskingAI?: (ids: number[]) => void): Promise<Sugerencia[]> {
+export async function getSugerenciasEndpoint(
+  chatId: string,
+  ids: number[],
+  onAskingAI?: (ids: number[]) => void,
+  /** Suggestions @frimee left in the chat while reading (fn_chat_sugerir_plan): new bot messages to show. */
+  onSuggested?: (messages: Array<{ mensaje_id: number; texto: string }>) => void,
+): Promise<Sugerencia[]> {
   if (ids.length === 0) return [];
   const supabase = createBrowserSupabaseClient();
   const { data, error } = await supabase.from("mensaje_sugerencias").select("mensaje_id, plan, gasto").in("mensaje_id", ids);
@@ -446,7 +452,9 @@ export async function getSugerenciasEndpoint(chatId: string, ids: number[], onAs
   onAskingAI?.(missing);
   const { data: fn, error: fnError } = await supabase.functions.invoke("chat-sugerencias", { body: { chat_id: chatId, mensaje_ids: missing } });
   if (fnError) throw new Error(fnError.message || "Error pidiendo sugerencias");
-  return [...stored, ...(((fn as { sugerencias?: Sugerencia[] })?.sugerencias) ?? [])];
+  const body = fn as { sugerencias?: Sugerencia[]; sugeridos?: Array<{ mensaje_id: number; texto: string }> } | null;
+  if (body?.sugeridos?.length) onSuggested?.(body.sugeridos);
+  return [...stored, ...(body?.sugerencias ?? [])];
 }
 
 export type PlanCompletado = { titulo: string; fecha: string; hora: string; hora_fin: string; lugar: string; tipo: string };

@@ -124,6 +124,9 @@ export type ProposalMoment = {
   resultado?: string | null;
   /** Copied into a plan's chat while pending: shown as copied, never acceptable there. */
   copia?: boolean;
+  /** @frimee suggested it by itself (chat-sugerencias → fn_chat_sugerir_plan), from this message of someone. */
+  sugerida?: boolean;
+  origen_id?: number;
 };
 
 /**
