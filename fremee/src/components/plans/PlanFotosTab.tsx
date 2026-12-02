@@ -715,9 +715,6 @@ export default function PlanFotosTab({ planId, currentUserId, isMember, isAdmin 
       {!hayFotos && (
         <div className="mt-6 text-center">
           <p className="text-[16px] font-[600] text-app">Todavía no hay fotos</p>
-          <p className="mx-auto mt-1 max-w-[32ch] text-[14px] text-muted">
-            Súbelas cuando quieras, también al volver: cada una se coloca en su actividad por la hora a la que se hizo.
-          </p>
         </div>
       )}
 
