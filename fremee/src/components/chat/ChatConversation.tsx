@@ -349,6 +349,8 @@ export function ChatConversation({
   // «Proponer al grupo»: las tarjetas del chat, quién ha votado y la hoja para proponer.
   const proposals = useGroupProposals(planId, chat.miembros, planInfo, currentUserId);
   const [answersFor, setAnswersFor] = useState<number | null>(null);
+  // Sugerencias de @frimee que acabo de descartar: se ven con su línea hasta que se recarga el chat; luego desaparecen.
+  const [dismissedNow, setDismissedNow] = useState<Set<number>>(new Set());
   // Una tarjeta nueva (de otra persona) que aún no está en la lista: se vuelve a leer.
   const missingProposal = messages.some((m) => {
     const mo = parseMoment(m.texto);
@@ -3408,7 +3410,7 @@ export function ChatConversation({
                   memberCount={chat.miembros.length}
                   resolved={suggestionLine(moment)}
                   onPropose={(tipo) => openProposeFromSuggestion(msg, moment, tipo)}
-                  onDismiss={() => resolveProposal(msg, moment, false)}
+                  onDismiss={async () => { await resolveProposal(msg, moment, false); setDismissedNow((prev) => new Set(prev).add(msg.id)); }}
                 />
               ) : moment?.type === "propuesta" ? (
                 <FrimeeProposal
@@ -3697,6 +3699,11 @@ export function ChatConversation({
                 }
                 // Otherwise never drawn: the poll's own card shows the result; it feeds the list.
                 return chapter ? <Fragment key={(msg)._key ?? msg.id}>{chapter}</Fragment> : null;
+              }
+              // Una sugerencia de @frimee descartada ya no hace falta: al recargar el chat desaparece.
+              if (moment?.type === "propuesta" && moment.sugerida && moment.estado === "descartada"
+                && !moment.resultado?.startsWith("propuesta_al_grupo:") && !dismissedNow.has(msg.id)) {
+                return slot?.chapter ? <Fragment key={(msg)._key ?? msg.id}><DayChapter id={`day-${msg.id}`} label={slot.chapter} /></Fragment> : null;
               }
               if (moment?.type === "propuesta_grupo") {
                 const view = proposals.views.get(moment.proposal_id);
