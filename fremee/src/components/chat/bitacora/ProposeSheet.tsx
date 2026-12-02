@@ -6,11 +6,14 @@ import { Sheet, sheetField, sheetLabel, sheetPrimaryButton } from "./Sheet";
 import LocationAutocomplete, { type Coords } from "@/components/plans/LocationAutocomplete";
 import { TimePicker } from "@/components/ui/TimePicker";
 import { DatePickerField } from "@/components/ui/DatePickerField";
+import { DaysPicker } from "@/app/(app)/plans/[id]/_components/AddSubplanSheet";
+import "@/styles/components/wizard.css";
 import {
   canProposeToGroup, tripDays, tripRangeLabel, validateDraft,
   type GroupProposalObjeto, type GroupProposalTipo, type ProposeDraft,
 } from "@/lib/group-proposal";
 
+const noBusy = new Set<string>();
 type Suggested = "titulo" | "dia" | "hora" | "sitio";
 
 export type ProposeSheetProps = {
@@ -168,21 +171,19 @@ export function ProposeSheet({
               <input id={ids.titulo} className={sheetField} value={titulo} maxLength={80} placeholder="Ruta en bici por la Fuenfría"
                 aria-invalid={tried && !titulo.trim() ? true : undefined} onChange={(e) => { setTitulo(e.target.value); touch("titulo"); }} />
             </div>
-            <div className="grid grid-cols-[1fr_170px] gap-[12px]">
-              <div>
-                <label htmlFor={ids.dia} className={sheetLabel}>Día{sug("dia") && <SugTag />}</label>
-                <select id={ids.dia} className={sheetField} value={dia} onChange={(e) => { setDia(e.target.value); touch("dia"); }}>
-                  {days.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
-                </select>
+            <div>
+              <p className={sheetLabel}>Día{sug("dia") && <SugTag />}</p>
+              <div className="wz">
+                <DaysPicker days={days.map((d) => d.value)} start={dia} end={null} range={false} busyDays={noBusy} onPick={(d) => { setDia(d); touch("dia"); }} />
               </div>
-              <div>
-                <label htmlFor={ids.hora} className={sheetLabel}>Hora{sug("hora") && <SugTag />}</label>
-                <TimePicker
-                  label="Hora" variant="box" placeholder="Hora" value={hora} suggested={sug("hora") ? initial?.hora ?? null : null}
-                  subtitle={days.find((d) => d.value === dia)?.label}
-                  onChange={(v) => { setHora(v); touch("hora"); }}
-                />
-              </div>
+            </div>
+            <div>
+              <label htmlFor={ids.hora} className={sheetLabel}>Hora{sug("hora") && <SugTag />}</label>
+              <TimePicker
+                label="Hora" variant="box" placeholder="Elige la hora" value={hora} suggested={sug("hora") ? initial?.hora ?? null : null}
+                subtitle={days.find((d) => d.value === dia)?.label}
+                onChange={(v) => { setHora(v); touch("hora"); }}
+              />
             </div>
             <div>
               <label htmlFor={ids.sitio} className={sheetLabel}>Sitio <span className="font-normal">· opcional</span>{sug("sitio") && <SugTag />}</label>

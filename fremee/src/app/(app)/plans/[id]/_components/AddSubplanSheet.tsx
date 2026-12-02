@@ -143,7 +143,7 @@ function PlaceField({
 
 // ── Days of the plan: one row up to 7 days, a week grid beyond ───────────────
 
-function DaysPicker({
+export function DaysPicker({
   days, start, end, range, busyDays, onPick,
 }: {
   days: string[]; start: string; end: string | null; range: boolean;
