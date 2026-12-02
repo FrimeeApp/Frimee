@@ -16,6 +16,12 @@ export function goingIds(sub: WithParticipants, memberIds: string[]): string[] {
   return memberIds.filter((id) => going.has(id));
 }
 
+/** ¿Va esta persona? Sin lista y en modo «todos» (anterior al relleno), va todo el mundo. */
+export function goesMe(sub: WithParticipants, userId: string): boolean {
+  if (sub.participantes_modo === "todos" && sub.participantes.length === 0) return true;
+  return sub.participantes.some((p) => p.user_id === userId && p.estado === "PARTICIPA");
+}
+
 export function isGoing(sub: WithParticipants, userId: string, memberIds: string[]): boolean {
   return goingIds(sub, memberIds).includes(userId);
 }

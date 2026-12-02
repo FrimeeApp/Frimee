@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { fetchSubplanes, type SubplanRow } from "@/services/api/endpoints/subplanes.endpoint";
+import { goesMe } from "@/components/plans/participants/participantsModel";
+import { useAuth } from "@/providers/AuthProvider";
 
 const DESKTOP_QUERY = "(min-width: 768px)";
 
@@ -48,6 +50,8 @@ function load(planId: number) {
  * `failed` lists the plans whose activities could not be loaded.
  */
 export function usePlanActivities(planIds: number[]) {
+  // El calendario es «lo tuyo»: solo las actividades a las que vas.
+  const meId = useAuth().user?.id;
   const key = useMemo(() => [...new Set(planIds)].sort((a, b) => a - b).join(","), [planIds]);
   const [version, setVersion] = useState(0);
   const [failed, setFailed] = useState<number[]>([]);
@@ -79,10 +83,10 @@ export function usePlanActivities(planIds: number[]) {
     const byPlan = new Map<number, SubplanRow[]>();
     for (const id of ids) {
       const rows = cache.get(id);
-      if (rows) byPlan.set(id, rows);
+      if (rows) byPlan.set(id, meId ? rows.filter((r) => goesMe(r, meId)) : rows);
     }
     return { byPlan, loading: ids.some((id) => !cache.has(id) && !failed.includes(id)), failed };
     // version: re-read the cache after a load
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, version, failed]);
+  }, [key, version, failed, meId]);
 }
