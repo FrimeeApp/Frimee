@@ -347,11 +347,6 @@ export function AddToPlanPanel({
       <div className="mt-[2px] flex items-center justify-between gap-[8px]">
         <button type="button" onClick={onClose} className="min-h-[44px] text-[14px] font-[var(--fw-semibold)] text-muted">Cancelar</button>
         <div className="flex items-center gap-[16px]">
-          {onPropose && (
-            <button type="button" disabled={!valid || busy} onClick={() => void add()} className="min-h-[44px] text-[14px] font-[var(--fw-semibold)] text-primary-token disabled:text-muted">
-              {busy ? "Añadiendo…" : "Añadir directo"}
-            </button>
-          )}
           {target && (
             <button type="button" className="min-h-[44px] text-[14px] font-[var(--fw-semibold)] text-primary-token"
               onClick={() => onMoreOptions(target.id, { titulo, fecha: dia || undefined, hora: hora || undefined, tipo, lugar: sitio || undefined, lat: coords?.lat, lng: coords?.lng })}>
