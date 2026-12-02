@@ -11,7 +11,8 @@ import { createBrowserSupabaseClient } from "@/services/supabase/client";
 import { buildInternalApiUrl } from "@/config/external";
 import { formatCompactRouteDistance, formatCompactRouteDuration } from "@/lib/route-formatters";
 import RouteMapLoader from "@/components/plans/RouteMapLoader";
-import { connectionEdges } from "@/components/plans/participants/participantsModel";
+import { connectionEdges, goesMe } from "@/components/plans/participants/participantsModel";
+import { useAuth } from "@/providers/AuthProvider";
 
 type Props = {
   subplanes: SubplanRow[];
@@ -325,6 +326,7 @@ export default function DayRouteMap({
   heightClassName = "h-[300px] md:h-[240px]",
   containerClassName = "",
 }: Props) {
+  const meId = useAuth().user?.id;
   const mapRef = useRef<HTMLDivElement>(null);
   const fallbackMapRef = useRef<HTMLDivElement>(null);
   const renderGenRef = useRef(0);
@@ -392,10 +394,13 @@ export default function DayRouteMap({
         subplan.ubicacion_lng ?? "",
         subplan.ubicacion_fin_lat ?? "",
         subplan.ubicacion_fin_lng ?? "",
+        // Quién va decide los trayectos y qué marcadores van en gris: si cambia, el mapa se vuelve a dibujar.
+        subplan.participantes_modo,
+        subplan.participantes.map((p) => `${p.user_id}${p.estado === "PARTICIPA" ? "+" : "-"}`).join(","),
       ].join(":"))
       .join(";");
 
-    return `${selectedDate}|${ubicacionNombre ?? ""}|${pointKey}|${routeKey}`;
+    return `${selectedDate}|${ubicacionNombre ?? ""}|${meId ?? ""}|${pointKey}|${routeKey}`;
   }, [daySubplanes, points, selectedDate, ubicacionNombre]);
 
   const mapAlreadyRendered = points.length < 2
@@ -520,19 +525,22 @@ export default function DayRouteMap({
       coords.forEach((coord, i) => {
         if (!coord) return;
         bounds.extend(coord);
+        // En gris las actividades a las que no vas (y en el título, dicho con palabras).
+        const stopSubplan = daySubplanes[points[i].subplanIdx];
+        const notMine = Boolean(meId && stopSubplan && !goesMe(stopSubplan, meId));
         new google.maps.Marker({
           position: coord,
           map,
           label: { text: String(i + 1), color: "#000", fontWeight: "bold", fontSize: "14px" },
           icon: {
             path: google.maps.SymbolPath.CIRCLE,
-            fillColor: "#00C9A7",
+            fillColor: notMine ? "#9CA3AF" : "#00C9A7",
             fillOpacity: 1,
             strokeColor: "#fff",
             strokeWeight: 2,
             scale: 12,
           },
-          title: points[i].label,
+          title: notMine ? `${points[i].label} · No vas` : points[i].label,
         });
       });
 
