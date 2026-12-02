@@ -168,7 +168,7 @@ export function ProposeSheet({
               <input id={ids.titulo} className={sheetField} value={titulo} maxLength={80} placeholder="Ruta en bici por la Fuenfría"
                 aria-invalid={tried && !titulo.trim() ? true : undefined} onChange={(e) => { setTitulo(e.target.value); touch("titulo"); }} />
             </div>
-            <div className="grid grid-cols-[1fr_120px] gap-[12px]">
+            <div className="grid grid-cols-[1fr_170px] gap-[12px]">
               <div>
                 <label htmlFor={ids.dia} className={sheetLabel}>Día{sug("dia") && <SugTag />}</label>
                 <select id={ids.dia} className={sheetField} value={dia} onChange={(e) => { setDia(e.target.value); touch("dia"); }}>
@@ -178,7 +178,7 @@ export function ProposeSheet({
               <div>
                 <label htmlFor={ids.hora} className={sheetLabel}>Hora{sug("hora") && <SugTag />}</label>
                 <TimePicker
-                  label="Hora" variant="box" value={hora} suggested={sug("hora") ? initial?.hora ?? null : null}
+                  label="Hora" variant="box" placeholder="Hora" value={hora} suggested={sug("hora") ? initial?.hora ?? null : null}
                   subtitle={days.find((d) => d.value === dia)?.label}
                   onChange={(v) => { setHora(v); touch("hora"); }}
                 />
@@ -186,13 +186,12 @@ export function ProposeSheet({
             </div>
             <div>
               <label htmlFor={ids.sitio} className={sheetLabel}>Sitio <span className="font-normal">· opcional</span>{sug("sitio") && <SugTag />}</label>
-              <div className={`${sheetField} flex items-center`}>
-                <LocationAutocomplete
-                  value={sitio} placeholder="Busca un sitio" dropdownVariant="surface"
-                  className="h-[42px] w-full min-w-0 bg-transparent text-[15px] text-app outline-none placeholder:text-muted"
-                  onChange={(v, c) => { setSitio(v); setCoords(c ?? null); touch("sitio"); }}
-                />
-              </div>
+              <LocationAutocomplete
+                value={sitio} placeholder="Busca un sitio" dropdownVariant="surface"
+                className="w-full"
+                inputClassName={`${sheetField} placeholder:text-muted`}
+                onChange={(v, c) => { setSitio(v); setCoords(c ?? null); touch("sitio"); }}
+              />
             </div>
           </div>
           <div className="mt-[16px] border-t border-app pt-[14px]">
