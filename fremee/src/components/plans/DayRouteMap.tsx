@@ -127,8 +127,12 @@ type DirectionsParams = {
 // The itinerary and the map ask for the same missing legs at the same time: share the request.
 const inFlightDirections = new Map<string, Promise<DirectionsResultShape>>();
 
+/** Vuelo o barco: no hay carretera que calcular entre los dos puntos. */
+const NO_ROAD_MODES = new Set(["VUELO", "BARCO"]);
+
 /** Route for one leg: shared cache (native), then /api/directions, then Google in the browser. Also used by the itinerary. */
 export function requestDirections(params: DirectionsParams): Promise<DirectionsResultShape> {
+  if (params.travelMode && NO_ROAD_MODES.has(params.travelMode)) return Promise.resolve({});
   const key = [
     roundCoord(params.from.lat), roundCoord(params.from.lng),
     roundCoord(params.to.lat), roundCoord(params.to.lng),
