@@ -32,6 +32,9 @@ type DirectionsResultShape = {
   error?: string;
 };
 
+/** Lo que contesta Google cuando no hay ningún camino entre dos puntos para ese transporte. */
+const NO_ROUTE = "ZERO_RESULTS";
+
 function logDayRouteMap(message: string, details?: unknown) {
   if (details !== undefined) {
     console.error(`[DayRouteMap] ${message}`, details);
@@ -85,13 +88,19 @@ async function requestDirectionsFromGoogleClient(params: {
   await loadGoogleMapsScript(); // the itinerary can call this before any map has loaded the script
   const service = new window.google.maps.DirectionsService();
   const preferred = transitPreference(params.travelMode);
-  const result = await service.route({
-    origin: params.from,
-    destination: params.to,
-    travelMode: mapTravelMode(params.travelMode ?? undefined),
-    unitSystem: google.maps.UnitSystem.METRIC,
-    ...(preferred ? { transitOptions: { modes: [preferred] } } : {}),
-  });
+  let result: google.maps.DirectionsResult;
+  try {
+    result = await service.route({
+      origin: params.from,
+      destination: params.to,
+      travelMode: mapTravelMode(params.travelMode ?? undefined),
+      unitSystem: google.maps.UnitSystem.METRIC,
+      ...(preferred ? { transitOptions: { modes: [preferred] } } : {}),
+    });
+  } catch (error) {
+    if ((error as { code?: string }).code === NO_ROUTE) return { error: NO_ROUTE };
+    throw error;
+  }
 
   const route = result.routes[0];
   const leg = route?.legs?.[0];
@@ -192,6 +201,9 @@ async function fetchDirections(params: DirectionsParams): Promise<DirectionsResu
     if (res.ok && !data.error) {
       return data;
     }
+    // «No hay ruta» (p. ej. de una isla al continente en coche) es una respuesta válida, no un fallo del
+    // servidor: no se prueba el plan B del navegador y el tramo se queda sin línea.
+    if (data.error === NO_ROUTE) return { error: NO_ROUTE };
 
     logDayRouteMap("Fallo /api/directions; usando fallback cliente", {
       status: res.status,
