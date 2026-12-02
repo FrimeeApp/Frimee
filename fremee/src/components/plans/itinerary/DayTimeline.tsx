@@ -81,10 +81,12 @@ export function DayTimeline({
         const nextTransporte = nextItem ? TRANSPORT_MAP[nextItem.transporte_llegada ?? ""] : null;
         const routeOrigin = s.ubicacion_fin_nombre ?? s.ubicacion_nombre ?? "";
         const routeDestination = nextItem?.ubicacion_nombre ?? "";
-        const connectorMapsUrl = nextTransporte && routeDestination
-          ? buildGoogleMapsDirectionsUrl({ origin: routeOrigin, destination: routeDestination, travelMode: nextTransporte.googleMode ?? "driving" })
+        // En avión o barco no hay ruta por carretera: ni enlace a Maps ni a Waze.
+        const byRoad = !nextTransporte || nextTransporte.googleMode !== null;
+        const connectorMapsUrl = nextTransporte && routeDestination && nextTransporte.googleMode
+          ? buildGoogleMapsDirectionsUrl({ origin: routeOrigin, destination: routeDestination, travelMode: nextTransporte.googleMode })
           : "";
-        const connectorWazeUrl = routeDestination ? buildWazeDirectionsUrl(routeDestination) : "";
+        const connectorWazeUrl = routeDestination && byRoad ? buildWazeDirectionsUrl(routeDestination) : "";
         const hasTravelMeta = !!(nextItem?.duracion_viaje || nextItem?.distancia_viaje);
         const span = spans.get(s.id);
         // Quién va: si no vas, el nodo pasa a anillo gris (la marca no depende solo del color: lleva «Tú no vas»).
