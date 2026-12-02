@@ -3456,7 +3456,7 @@ export function ChatConversation({
               // count inside a 40 px target, tinted when yours is in it; on desktop, «Añadir reacción» and
               // who reacted on hover.
               const reactionChip = msgReactions.length > 0 && moment?.type !== "eliminado" ? (
-                <div className={`-mb-[6px] flex flex-wrap items-center gap-[6px] ${isMe && moment?.type !== "propuesta_grupo" ? "justify-end" : ""}`}>
+                <div className={`-mb-[6px] flex flex-wrap items-center gap-[6px] ${isMe && moment?.type !== "propuesta_grupo" && moment?.type !== "poll" && moment?.type !== "gasto" ? "justify-end" : ""}`}>
                   {msgReactions.map((r) => {
                     const who = reactionWho(r);
                     return (
