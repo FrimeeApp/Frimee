@@ -566,7 +566,9 @@ export function AddSubplanSheet({
     transporteLlegada: initialSubplan?.transporte_llegada ?? null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), []);
-  const hasProgress = step > 1 || snapshot({
+  // Al editar, pasar de paso no es «haber cambiado algo»; apuntarse, salir, añadir o quitar gente tampoco: se guardan
+  // al momento y no esperan al botón final. Solo cuentan los campos de la actividad.
+  const hasProgress = (!isEditing && step > 1) || snapshot({
     titulo: nombreTocado ? titulo : initialSubplan?.titulo ?? initialTitulo ?? "", descripcion, fecha, horaInicio, horaFin, tipo,
     ubicacion: initialUbicacion && !initialSubplan ? initialUbicacion.nombre : ubicacion, transporteLlegada,
   }) !== initialSnapshot;
