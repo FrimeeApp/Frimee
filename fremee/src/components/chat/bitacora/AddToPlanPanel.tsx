@@ -84,7 +84,7 @@ const Skel = ({ w }: { w: string }) => <span aria-hidden className="skel-live bl
 const fieldCls = "h-[40px] w-full min-w-0 bg-transparent text-[15px] text-app outline-none placeholder:text-muted";
 
 export function AddToPlanPanel({
-  status, prefill, suggested, plan, currentUserId, personas, anchor, onClose, onAdd, onMoreOptions, onCreatePlan,
+  status, prefill, suggested, plan, currentUserId, personas, anchor, onClose, onAdd, onMoreOptions, onCreatePlan, onPropose,
 }: {
   /** thinking: @frimee is still reading; ready: there is data; failed: it found nothing to use. */
   status: "thinking" | "ready" | "failed";
@@ -101,6 +101,8 @@ export function AddToPlanPanel({
   onClose: () => void;
   onAdd: (values: PanelValues) => Promise<void>;
   onMoreOptions: (planId: number, prefill: PanelPrefill) => void;
+  /** Plan chat of 3 or more: «Proponer al grupo» next to «Añadir directo» (the panel is admin-only). */
+  onPropose?: (prefill: PanelPrefill) => void;
   /** Chats without a plan: «Crear un plan nuevo» with this chat, keeping what is being added. */
   onCreatePlan?: (guarda: Guarda) => void;
 }) {
@@ -329,9 +331,16 @@ export function AddToPlanPanel({
       {error && <p role="alert" className="mt-[10px] text-[13px] text-[var(--chat-missed)]">{error}</p>}
 
       <div className="mt-[14px] flex gap-[8px]">
+        {onPropose && (
+          <button type="button" disabled={!titulo.trim() || busy}
+            onClick={() => onPropose({ titulo: titulo.trim(), fecha: dia || undefined, hora: hasHora ? hora : undefined, tipo, lugar: sitio.trim() || undefined, lat: coords?.lat, lng: coords?.lng })}
+            className="flex h-[44px] flex-1 items-center justify-center rounded-[8px] border border-[var(--border-strong,var(--border))] px-[16px] text-[15px] font-[var(--fw-semibold)] text-app transition-colors hover:bg-[var(--surface-2)] disabled:text-muted">
+            Proponer al grupo
+          </button>
+        )}
         <button type="button" disabled={!valid || busy} onClick={() => void add()}
           className="flex h-[44px] flex-1 items-center justify-center rounded-[8px] bg-[var(--primary)] px-[16px] text-[15px] font-[var(--fw-semibold)] text-[var(--bg)] transition-opacity hover:opacity-90 disabled:bg-[var(--surface-2)] disabled:text-muted">
-          {busy ? "Añadiendo…" : "Añadir al plan"}
+          {busy ? "Añadiendo…" : onPropose ? "Añadir directo" : "Añadir al plan"}
         </button>
       </div>
       <div className="mt-[2px] flex items-center justify-between">

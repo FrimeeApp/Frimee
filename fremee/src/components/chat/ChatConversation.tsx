@@ -357,7 +357,7 @@ export function ChatConversation({
   useEffect(() => {
     if (missingProposal) void reloadProposals();
   }, [missingProposal, messages.length, reloadProposals]);
-  const [proposeFrom, setProposeFrom] = useState<{ msg: MensajeRow | null } | null>(null);
+  const [proposeFrom, setProposeFrom] = useState<{ msg: MensajeRow | null; initial?: { titulo?: string; dia?: string; hora?: string; sitio?: string }; suggested?: Array<"titulo" | "dia" | "hora" | "sitio"> } | null>(null);
   const [proposeBusy, setProposeBusy] = useState(false);
   const [proposeError, setProposeError] = useState<string | null>(null);
   const [chatInfoError, setChatInfoError] = useState(false);
@@ -969,6 +969,19 @@ export function ChatConversation({
       // A poll's question + winner is read by @frimee; what is filled now is only a fallback.
       const leerOrigen = parseMoment(m.texto)?.type === "poll";
       setCreatePlan({ guarda: null, msg: m, anchor, leerOrigen, inicial: p ? { titulo: p.titulo, fecha: p.fecha, lugar: p.lugar } : null });
+      return;
+    }
+    // Plan de 3 o más: quien no administra solo puede proponer; el admin elige en el panel.
+    if (canProposeToGroup(chat.miembros.length) && !iAmAdmin) {
+      closeOverlays();
+      const p = planFrom(m);
+      const text = !parseMoment(m.texto) ? m.texto.trim() : "";
+      setProposeError(null);
+      setProposeFrom({
+        msg: m,
+        initial: { titulo: p?.titulo ?? (text.length <= 80 ? text : ""), dia: p?.fecha, hora: p?.hora, sitio: p?.lugar },
+        suggested: p ? (["titulo", ...(p.fecha ? ["dia"] : []), ...(p.hora ? ["hora"] : []), ...(p.lugar ? ["sitio"] : [])] as Array<"titulo" | "dia" | "hora" | "sitio">) : undefined,
+      });
       return;
     }
     openAddPanel(m, anchor);
@@ -2806,7 +2819,6 @@ export function ChatConversation({
             addToPlanLabel={sellados.has(m.id) ? selladoLabel(sellados.get(m.id)!) : planId ? undefined : "Crear plan con esto"}
             addToPlanSealed={sellados.has(m.id)}
             onRegisterExpense={planId && gastoFrom(m) ? () => registerExpense(m) : undefined}
-            onProposeToGroup={planId && plain && canProposeToGroup(chat.miembros.length) ? () => { setProposeError(null); setProposeFrom({ msg: m }); closeOverlays(); } : undefined}
           />
         );
       })()}
@@ -2885,7 +2897,8 @@ export function ChatConversation({
             source={source}
             current={{ inicio: first, fin: last, nombre: planInfo.titulo }}
             days={days}
-            initial={text && text.length <= 80 ? { titulo: text } : undefined}
+            initial={proposeFrom.initial ?? (text && text.length <= 80 ? { titulo: text } : undefined)}
+            suggested={proposeFrom.suggested}
             busy={proposeBusy}
             error={proposeError}
             onSubmit={(d) => { void submit(d); }}
@@ -2936,6 +2949,11 @@ export function ChatConversation({
               setAddedToast({ planId: v.planId, planTitulo: mark?.type === "hito_plan" ? mark.plan_titulo ?? "el plan" : "el plan", mensajeId: r.mensaje_id });
             }}
             onCreatePlan={planId ? undefined : (g) => { setAddPanel(null); setCreatePlan({ guarda: g }); }}
+            onPropose={planId && canProposeToGroup(chat.miembros.length) ? (v) => {
+              setAddPanel(null);
+              setProposeError(null);
+              setProposeFrom({ msg: m, initial: { titulo: v.titulo, dia: v.fecha, hora: v.hora, sitio: v.lugar } });
+            } : undefined}
             onMoreOptions={(targetId, p: PanelPrefill) => {
               setAddPanel(null);
               const full = { titulo: p.titulo ?? "", fecha: p.fecha, hora: p.hora, tipo: p.tipo, lugar: p.lugar, lat: p.lat, lng: p.lng };

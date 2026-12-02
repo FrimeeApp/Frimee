@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useIsPhone } from "./Sheet";
 import { Drawer } from "vaul";
-import { Copy, Forward, Pencil, Pin, PinOff, Receipt, Reply, Star, StarOff, Trash2, Vote } from "lucide-react";
+import { Copy, Forward, Pencil, Pin, PinOff, Receipt, Reply, Star, StarOff, Trash2 } from "lucide-react";
 
 /** The milestone diamond (Bitácora): what the group decides and goes to the plan. */
 /** The diamond: outlined = something to add; filled = already in a plan (sealed). */
@@ -56,8 +56,6 @@ export type MessageActionsProps = {
   addToPlanSealed?: boolean;
   /** «Registrar como gasto» (G): only where @frimee saw an expense. */
   onRegisterExpense?: () => void;
-  /** «Proponer al grupo»: in a plan's chat of 3 or more, on plain text messages. */
-  onProposeToGroup?: () => void;
 };
 
 /**
@@ -72,7 +70,6 @@ export function MessageActions(props: MessageActionsProps) {
     { key: "reply", label: "Responder", icon: <Reply className="size-[18px]" />, shortcut: "R", run: props.onReply },
     ...(props.onAddToPlan ? [{ key: "plan", label: props.addToPlanLabel ?? "Añadir al plan", icon: <DiamondIcon filled={props.addToPlanSealed} />, shortcut: "P", run: props.onAddToPlan }] : []),
     ...(props.onRegisterExpense ? [{ key: "gasto", label: "Registrar como gasto", icon: <Receipt className="size-[18px]" />, shortcut: "G", run: props.onRegisterExpense }] : []),
-    ...(props.onProposeToGroup ? [{ key: "proponer", label: "Proponer al grupo", icon: <Vote className="size-[18px]" />, run: props.onProposeToGroup }] : []),
     ...(props.canEdit ? [{ key: "edit", label: "Editar", icon: <Pencil className="size-[18px]" />, shortcut: "E", run: props.onEdit }] : []),
     { key: "forward", label: "Reenviar", icon: <Forward className="size-[18px]" />, shortcut: "F", run: props.onForward },
     ...(props.canCopy ? [{ key: "copy", label: "Copiar", icon: <Copy className="size-[18px]" />, shortcut: "Ctrl C", run: props.onCopy }] : []),

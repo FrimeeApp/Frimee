@@ -96,7 +96,7 @@ export function ProposeSheet({
   const [objeto, setObjeto] = useState<GroupProposalObjeto>(initial?.objeto ?? "actividad");
   const [tipo, setTipo] = useState<GroupProposalTipo>(initial?.tipo ?? "abierta");
   const [titulo, setTitulo] = useState(initial?.titulo ?? "");
-  const [dia, setDia] = useState(initial?.dia ?? days[0]?.value ?? "");
+  const [dia, setDia] = useState(initial?.dia && days.some((d) => d.value === initial.dia) ? initial.dia : days[0]?.value ?? "");
   const [hora, setHora] = useState(initial?.hora ?? "");
   const [sitio, setSitio] = useState(initial?.sitio ?? "");
   const [coords, setCoords] = useState<Coords | null>(null);
