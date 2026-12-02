@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from "react";
 import Image from "next/image";
-import { Check, MapPin, Pencil, Plus } from "lucide-react";
+import { Check, MapPin, Pencil, Plus, Users } from "lucide-react";
 import type { SubplanRow } from "@/services/api/endpoints/subplanes.endpoint";
 import { buildGoogleMapsDirectionsUrl, buildWazeDirectionsUrl } from "@/config/external";
 import { formatCompactRouteDistance, formatCompactRouteDuration } from "@/lib/route-formatters";
@@ -177,7 +177,12 @@ export function DayTimeline({
                   )}
                   {s.descripcion && <p className="mt-[2px] line-clamp-2 text-body-sm text-muted">{s.descripcion}</p>}
                   {people.length >= 2 && (
-                    <div className="mt-[6px] flex flex-wrap items-center gap-x-3">
+                    <div className="mt-[6px] flex flex-wrap items-center gap-x-3 gap-y-1">
+                      {s.participantes_modo === "abierta" && (
+                        <span className="inline-flex h-[24px] items-center gap-[4px] rounded-full border border-[var(--chat-me-border)] px-[8px] text-[12px] font-[var(--fw-semibold)] text-muted">
+                          <Users className="size-[12px]" aria-hidden />Abierta
+                        </span>
+                      )}
                       {/* Con el botón «Apuntarme» delante, «Tú no vas» sobra. */}
                       <WhoGoesBadge people={people} value={goingList} meId={meId} hideNotGoing={Boolean(notMine && onJoin && !readOnly && !pastDay)} />
                       {notMine && onJoin && !readOnly && !pastDay && (
