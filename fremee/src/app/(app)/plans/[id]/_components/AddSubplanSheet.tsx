@@ -30,11 +30,14 @@ export const TRANSPORT_LLEGADA = [
   { value: "BUS",   Icon: BusFront,     label: "Bus",    googleMode: "transit"  },
   { value: "METRO", Icon: TramFront,    label: "Metro",  googleMode: "transit"  },
   { value: "TREN",  Icon: TrainFront,   label: "Tren",   googleMode: "transit"  },
+  // Entre ciudades o islas: no hay ruta que calcular (googleMode null), solo el icono y la etiqueta.
+  { value: "VUELO", Icon: Plane,        label: "Avión",  googleMode: null       },
+  { value: "BARCO", Icon: Ship,         label: "Barco",  googleMode: null       },
 ] as const satisfies ReadonlyArray<{
   value: string;
   Icon: LucideIcon;
   label: string;
-  googleMode: "walking" | "driving" | "transit";
+  googleMode: "walking" | "driving" | "transit" | null;
 }>;
 
 export const TRANSPORT_MAP = Object.fromEntries(TRANSPORT_LLEGADA.map((t) => [t.value, t]));
