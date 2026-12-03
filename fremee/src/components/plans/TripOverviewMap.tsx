@@ -7,7 +7,8 @@ import { TIPOS_TRANSPORTE } from "@/services/api/endpoints/subplanes.endpoint";
 import { getGoogleMaps, loadGoogleMapsScript } from "@/lib/googleMaps";
 import { groupStopsByPlace, stopPillIcon } from "@/lib/map-stop-markers";
 
-type Props = { subplanes: SubplanRow[]; heightClassName?: string };
+type Props = {
+  onExpandedChange?: (expanded: boolean) => void; subplanes: SubplanRow[]; heightClassName?: string };
 type Coord = google.maps.LatLngLiteral;
 type GoogleMapsApi = typeof google.maps;
 type Point = { name: string; isDestination?: boolean; subplanIdx: number; coords: Coord | null };
@@ -111,7 +112,7 @@ function drawRoute(
   });
 }
 
-export default function TripOverviewMap({ subplanes, heightClassName = "h-[600px]" }: Props) {
+export default function TripOverviewMap({ subplanes, heightClassName = "h-[600px]", onExpandedChange }: Props) {
   const mapRef = useRef<HTMLDivElement>(null);
   const abortedRef = useRef(false);
   const [loading, setLoading] = useState(false);
@@ -265,6 +266,11 @@ export default function TripOverviewMap({ subplanes, heightClassName = "h-[600px
     return () => window.removeEventListener("keydown", onKey);
   }, [expanded]);
 
+  useEffect(() => {
+    onExpandedChange?.(expanded);
+    return () => onExpandedChange?.(false);
+  }, [expanded, onExpandedChange]);
+
   if (!hasPoints) {
     return (
       <div className="flex h-[400px] items-center justify-center rounded-card border border-app bg-surface-inset text-body-sm text-muted">
@@ -274,7 +280,10 @@ export default function TripOverviewMap({ subplanes, heightClassName = "h-[600px
   }
 
   return (
-    <div className={expanded ? "fixed inset-0 z-[85] bg-app" : "overflow-hidden rounded-card border border-app"}>
+    <div
+      {...(expanded ? { role: "dialog", "aria-modal": true, "aria-label": "Mapa del viaje" } : {})}
+      className={expanded ? "fixed inset-0 z-[85] bg-app" : "overflow-hidden rounded-card border border-app"}
+    >
       <div className={`relative ${expanded ? "h-full" : heightClassName} w-full bg-surface-inset`}>
         <div ref={mapRef} className={`absolute inset-0 ${loading ? "opacity-0" : "opacity-100"}`} />
         {loading && (

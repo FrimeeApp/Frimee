@@ -199,6 +199,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
   const [subplanes, setSubplanes] = useState<SubplanRow[]>(initialCache?.subplanes ?? []);
   const [selectedMapDay, setSelectedMapDay] = useState<string | null>(null);
   const [showMapFullscreen, setShowMapFullscreen] = useState(false);
+  const [overviewMapExpanded, setOverviewMapExpanded] = useState(false);
   // While a map is still being built its buttons (Google Maps, Waze, full screen) stay hidden.
   const [mapLoading, setMapLoading] = useState(false);
   const [fullscreenMapLoading, setFullscreenMapLoading] = useState(false);
@@ -638,8 +639,11 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
 
     document.body.style.overflow = "hidden";
     document.documentElement.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setShowMapFullscreen(false); };
+    window.addEventListener("keydown", onKey);
 
     return () => {
+      window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previousBodyOverflow;
       document.documentElement.style.overflow = previousHtmlOverflow;
     };
@@ -1113,8 +1117,10 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     onGasto: () => { setActiveTab("gastos"); setShowAddGastoSheet(true); },
     onInvitar: () => { void openInviteModal(); },
   } : undefined;
+  // A full screen map lives inside the plan layer: the sidebar drops under it meanwhile.
+  const mapCoversPage = (showMapFullscreen && routeShouldShowMap) || overviewMapExpanded;
   const fixedSidebar = isOverlayPresentation ? (
-    <div className="relative z-[1201]"><AppSidebar hideMobileNav={true} planContext={sidebarPlanContext} /></div>
+    <div className={`relative ${mapCoversPage ? "z-0" : "z-[1201]"}`}><AppSidebar hideMobileNav={true} planContext={sidebarPlanContext} /></div>
   ) : null;
 
   if (loading || planLoading || !membershipChecked) return (
@@ -1428,7 +1434,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                     <div className="mb-[var(--space-8)]">
                       <h3 className="mb-[var(--space-3)] text-body font-[var(--fw-semibold)]">Recorrido del viaje</h3>
                       <WhenVisible placeholderClassName="h-[320px] rounded-card border border-app bg-surface-inset">
-                        <TripOverviewMap subplanes={subplanes} heightClassName="h-[320px]" />
+                        <TripOverviewMap subplanes={subplanes} heightClassName="h-[320px]" onExpandedChange={setOverviewMapExpanded} />
                       </WhenVisible>
                     </div>
                   )}
@@ -1558,7 +1564,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
       </div>
 
       {showMapFullscreen && routeShouldShowMap && plan && (
-        <div className="fixed inset-0 z-[85] bg-app overscroll-none">
+        <div role="dialog" aria-modal="true" aria-label="Mapa del día" className="fixed inset-0 z-[85] bg-app overscroll-none">
           <div className="relative h-full w-full">
             <DayRouteMap
               subplanes={subplanes}
