@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Maximize2, ChevronLeft, UserPlus, Share2, Pencil, MapPin, Calendar, Plus, ExternalLink, Upload, Check, FileText } from "lucide-react";
+import { Maximize2, ChevronLeft, UserPlus, Share2, Pencil, MapPin, Calendar, Plus, ExternalLink, Upload, Check, FileText, Settings } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
 import { useCallContext } from "@/providers/CallProvider";
 import { ChatConversation, PhoneCallIcon, VideoCallIcon } from "@/components/chat/ChatConversation";
@@ -52,8 +52,17 @@ import { Tabs } from "@/components/ui/Tabs";
 import { isPlanFinished, isoToPlanWhen, planWhenToIso } from "@/lib/plan-dates";
 import { PLACE_TBD } from "@/hooks/useCreatePlan";
 import { Itinerary, itineraryDayId } from "@/components/plans/itinerary/Itinerary";
-import { buildItinerary, localDayKey, tripProgressText } from "@/components/plans/itinerary/itineraryModel";
+import { buildItinerary, isUntimed, localDayKey, tripProgressText } from "@/components/plans/itinerary/itineraryModel";
 import { MapPlaceholder, WhenVisible } from "@/components/plans/itinerary/parts";
+import { LeftoverIdeas, SinFechaCard, SinFechaRow, SinFechaSheet, type IdeaHandlers } from "@/components/plans/ideas/SinFecha";
+import { useIdeas } from "@/components/plans/ideas/useIdeas";
+import { useIdeaDelete } from "@/components/plans/ideas/useIdeaDelete";
+import { markParkedExpenses, moveWithExpensesText } from "@/components/plans/ideas/ideasModel";
+import { PlanSettingsSheet } from "@/components/plans/permissions/PlanSettingsSheet";
+import { usePlanPermissions } from "@/components/plans/permissions/usePlanPermissions";
+import { planCan } from "@/components/plans/permissions/permissionsModel";
+import { usePlanPeople } from "@/components/plans/participants/usePlanPeople";
+import type { IdeaRow } from "@/services/api/endpoints/ideas.endpoint";
 import TripOverviewMap from "@/components/plans/TripOverviewMap";
 
 const PLAN_ROUTE_TRANSITION_MS = 260;
@@ -195,6 +204,13 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
   const [membershipChecked, setMembershipChecked] = useState(initialCache?.membershipChecked ?? false);
   // Any member adds activities and expenses; editing the plan and inviting stay with the admins.
   const canAdd = isAdmin || membershipChecked;
+  // What the plan's permissions leave to members. The database enforces it; here the buttons hide.
+  const { permissions, reload: reloadPermissions } = usePlanPermissions(Number(id));
+  const may = planCan(permissions, isAdmin, user?.id ?? "");
+  const canCreate = canAdd && may.create;
+  const canEditPlan = canAdd && may.edit;
+  const canExpense = canAdd && may.expense;
+  const [showPermissions, setShowPermissions] = useState(false);
   const [planChat, setPlanChat] = useState<ChatListItem | null>(initialCache?.planChat ?? null);
   const [planLoading, setPlanLoading] = useState(!initialCache?.plan);
   const [subplanes, setSubplanes] = useState<SubplanRow[]>(initialCache?.subplanes ?? []);
@@ -220,6 +236,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
   const [addSheetInitialTitulo, setAddSheetInitialTitulo] = useState<string | undefined>();
   // ?tab=chat&m=<mensaje> («Te toca» → a poll): the chat opens at that message.
   const [chatInitialMessageId, setChatInitialMessageId] = useState<number | undefined>();
+  const [addSheetInitialStep, setAddSheetInitialStep] = useState<number | undefined>(undefined);
   const [addSheetInitialDate, setAddSheetInitialDate] = useState<string | undefined>();
   const [addSheetInitialHora, setAddSheetInitialHora] = useState<string | undefined>();
   const [addSheetInitialTipo, setAddSheetInitialTipo] = useState<TipoSubplan | undefined>();
@@ -430,7 +447,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
 
     if (createGasto === "1") {
       setActiveTab("gastos");
-      if (plan && !isPast) {
+      if (plan && !isPast && canExpense) {
         setShowAddGastoSheet(true);
         const nextParams = new URLSearchParams(searchParams.toString());
         nextParams.delete("createGasto");
@@ -440,8 +457,8 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     }
 
     // From a chat message («Añadir al plan»): the add sheet with its title already written.
-    // Members add activities (the database checks it too).
-    if (nuevaActividad !== null && plan && !isPast && canAdd) {
+    // Whoever the plan lets add (the database checks it too).
+    if (nuevaActividad !== null && plan && !isPast && canCreate) {
       setActiveTab("itinerario");
       setEditingSubplan(null);
       setAddSheetInitialTitulo(nuevaActividad || undefined);
@@ -459,7 +476,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
       const nextQuery = nextParams.toString();
       router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, { scroll: false });
     }
-  }, [searchParams, plan, isPast, canAdd, pathname, router]);
+  }, [searchParams, plan, isPast, canCreate, canExpense, pathname, router]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -617,12 +634,14 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
       : itinerary,
     [meOnly, itinerary, plan?.inicio_at, plan?.fin_at, subplanes, isPast],
   );
+  // The map and the legs only know what has an hour: «Sin hora» joins them once it gets one.
+  const timedSubplanes = useMemo(() => subplanes.filter((s) => !isUntimed(s)), [subplanes]);
   const routeSubplanes = useMemo(
-    () => (meOnly ? subplanes.filter((s) => goesMe(s, meOnly)) : subplanes),
-    [meOnly, subplanes],
+    () => (meOnly ? timedSubplanes.filter((s) => goesMe(s, meOnly)) : timedSubplanes),
+    [meOnly, timedSubplanes],
   );
 
-  const routeDayGroups = useMemo(() => groupByDay(subplanes), [subplanes]);
+  const routeDayGroups = useMemo(() => groupByDay(timedSubplanes), [timedSubplanes]);
   const activeRouteDay = selectedMapDay ?? routeDayGroups[0]?.[0] ?? isoDateOnly(plan?.inicio_at ?? "");
   const routeDayItems = useMemo(
     () =>
@@ -682,13 +701,16 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     return [...balances].sort((a, b) => b.importe - a.importe);
   }, [balances]);
 
+  // «Sin fecha»: the plan's ideas with no day yet.
+  const { ideas, reload: reloadIdeas, toggleInterest } = useIdeas(Number(id), toastError);
   const sortedPlanGastos = useMemo(() => {
-    return [...gastos].sort((a, b) => {
+    const sorted = [...gastos].sort((a, b) => {
       const dateDiff = new Date(b.fecha_gasto).getTime() - new Date(a.fecha_gasto).getTime();
       if (dateDiff !== 0) return dateDiff;
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
-  }, [gastos]);
+    return markParkedExpenses(sorted, ideas);
+  }, [gastos, ideas]);
 
   const pdfInput = useMemo<Omit<PdfInput, "generatedAt"> | null>(
     () =>
@@ -708,8 +730,8 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
   );
 
   const selectedGasto = useMemo(
-    () => gastos.find((gasto) => gasto.id === selectedGastoId) ?? null,
-    [gastos, selectedGastoId],
+    () => sortedPlanGastos.find((gasto) => gasto.id === selectedGastoId) ?? null,
+    [sortedPlanGastos, selectedGastoId],
   );
 
   const openInviteModal = async () => {
@@ -841,9 +863,34 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     setSubplanes(rows);
   }, [id, user?.id]);
 
+  const { hidden: hiddenIdeas, remove: removeIdea } = useIdeaDelete(reloadIdeas);
+  const visibleIdeas = useMemo(() => ideas.filter((i) => !hiddenIdeas.has(i.id)), [ideas, hiddenIdeas]);
+  const { people: planPeople } = usePlanPeople(Number(id));
+  const [ideasOpen, setIdeasOpen] = useState(false);
+  const [ideaSheet, setIdeaSheet] = useState<{ idea?: IdeaRow; mode?: "edit" | "schedule"; noDay?: boolean } | null>(null);
+  const openIdeaSheet = (config: NonNullable<typeof ideaSheet>, dateKey?: string) => {
+    setIdeasOpen(false);
+    setEditingSubplan(null);
+    setAddSheetInitialTitulo(undefined);
+    setAddSheetInitialDate(dateKey);
+    setAddSheetInitialStep(config.mode === "schedule" ? 2 : undefined);
+    setIdeaSheet(config);
+    setShowAddSheet(true);
+  };
+  const ideaHandlers: IdeaHandlers = {
+    people: planPeople,
+    meId: user?.id ?? "",
+    canEdit: may.edit,
+    canDelete: (idea) => may.delete(idea.creado_por_user_id),
+    onToggleInterest: (idea) => { if (user) toggleInterest(idea, user.id); },
+    onSchedule: (idea) => openIdeaSheet({ idea, mode: "schedule" }),
+    onEdit: (idea) => openIdeaSheet({ idea, mode: "edit" }),
+    onDelete: removeIdea,
+  };
+
   // Auto-select today if within plan range, else first day with subplanes
   useEffect(() => {
-    const days = groupByDay(subplanes);
+    const days = groupByDay(subplanes.filter((s) => !isUntimed(s)));
     if (days.length === 0) return;
     const todayKey = isoDateOnly(new Date().toISOString());
     const todayExists = days.some(([k]) => k === todayKey);
@@ -1140,7 +1187,9 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
   const sidebarPlanContext: CreateMenuPlanContext | undefined = plan ? {
     planId: plan.id,
     title: plan.titulo,
-    canEdit: !isPast && canAdd,
+    canEdit: !isPast && (canCreate || canExpense),
+    canActivity: canCreate,
+    canExpense,
     canInvite: !isPast && isAdmin,
     onActividad: () => { setActiveTab("itinerario"); openCreateSubplan(); },
     onGasto: () => { setActiveTab("gastos"); setShowAddGastoSheet(true); },
@@ -1215,6 +1264,17 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
               <BackIcon className="size-[22px] md:size-[20px]" />
             </button>
 
+            {!isPast && isAdmin && (
+              <button
+                type="button"
+                aria-label="Ajustes del plan"
+                title="Ajustes del plan"
+                onClick={() => setShowPermissions(true)}
+                className="mobile-safe-action-top absolute right-[calc(var(--page-margin-x)+52px)] flex size-11 items-center justify-center rounded-full border border-transparent bg-transparent text-white shadow-none transition-colors hover:bg-white/10 md:right-[calc(var(--page-margin-x)+44px)] md:top-[var(--space-6)] md:size-9 md:border-app md:bg-surface md:text-app md:shadow-elev-3 md:hover:bg-surface-2"
+              >
+                <Settings className="size-[21px] md:size-[18px]" aria-hidden />
+              </button>
+            )}
             {!isPast && isAdmin && (
               <button
                 type="button"
@@ -1373,6 +1433,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                   isAdmin={isAdmin}
                   onAbrirActividad={(titulo, extra) => {
                     if (isPast || !canAdd) return;
+                    if (!canCreate) { toastError("En este plan solo los admins añaden actividades."); return; }
                     setEditingSubplan(null);
                     setAddSheetInitialTitulo(titulo);
                     setAddSheetInitialDate(extra?.fecha || undefined);
@@ -1430,6 +1491,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
 
                 {/* Left column — itinerary */}
                 <div className="flex-1 min-w-0">
+                  {!isPast && <SinFechaRow ideas={visibleIdeas} onOpen={() => setIdeasOpen(true)} />}
                   <Itinerary
                     planId={plan.id}
                     onJoin={joinActivity}
@@ -1438,7 +1500,8 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                     onDecline={declineActivity}
                     onShowGroup={() => setItineraryView("grupo")}
                     finished={isPast}
-                    canEdit={canAdd}
+                    canEdit={canEditPlan}
+                    canCreate={canCreate}
                     openDays={openDays}
                     onToggleDay={toggleOpenDay}
                     onOpenDays={openItineraryDays}
@@ -1453,6 +1516,17 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                       setAddSheetInitialDate(undefined);
                       setShowAddSheet(true);
                     }}
+                    onSetTime={(s) => {
+                      setEditingSubplan(s);
+                      setAddSheetInitialTitulo(undefined);
+                      setAddSheetInitialDate(undefined);
+                      setAddSheetInitialStep(2);
+                      setShowAddSheet(true);
+                    }}
+                    onDropIdea={(ideaId, dateKey) => {
+                      const idea = visibleIdeas.find((i) => i.id === ideaId);
+                      if (idea) openIdeaSheet({ idea, mode: "schedule" }, dateKey);
+                    }}
                     onAdd={(dateKey) => {
                       setEditingSubplan(null);
                       setAddSheetInitialTitulo(undefined);
@@ -1461,6 +1535,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                     }}
                     onOpenAlbum={() => setActiveTab("fotos")}
                   />
+                  {isPast && <LeftoverIdeas ideas={visibleIdeas} h={ideaHandlers} />}
                 </div>
 
                 {/* Right column — route map + expenses */}
@@ -1474,7 +1549,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                         <NoStops wholePlan className="h-[160px]" />
                       ) : (
                         <WhenVisible placeholderClassName="h-[320px] rounded-card border border-app bg-surface-inset">
-                          <TripOverviewMap subplanes={subplanes} onlyUserId={meOnly} heightClassName="h-[320px]" onExpandedChange={setOverviewMapExpanded} />
+                          <TripOverviewMap subplanes={timedSubplanes} onlyUserId={meOnly} heightClassName="h-[320px]" onExpandedChange={setOverviewMapExpanded} />
                         </WhenVisible>
                       )}
                     </div>
@@ -1515,7 +1590,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                       )}
                       <div className="relative">
                         <DayRouteMap
-                          subplanes={subplanes}
+                          subplanes={timedSubplanes}
                           selectedDate={activeRouteDay}
                           ubicacionNombre={plan.ubicacion_nombre ?? undefined}
                           onViajeComputed={handleViajeComputed}
@@ -1568,6 +1643,10 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                     </div>
                   )}
 
+                  {!isPast && canAdd && (
+                    <SinFechaCard ideas={visibleIdeas} h={ideaHandlers} onOpen={() => setIdeasOpen(true)} onAdd={canCreate ? () => openIdeaSheet({ noDay: true }) : undefined} />
+                  )}
+
                   {/* Expenses summary */}
                   <ExpenseSummaryCard
                     summary={expenseSummary}
@@ -1587,7 +1666,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                 summary={expenseSummary}
                 planStart={plan?.inicio_at ?? null}
                 isPast={isPast}
-                canAdd={canAdd}
+                canAdd={canExpense}
                 onOpenGasto={setSelectedGastoId}
                 onPagar={setPagarDeuda}
                 onAdd={() => setShowAddGastoSheet(true)}
@@ -1610,7 +1689,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
         <div role="dialog" aria-modal="true" aria-label="Mapa del día" className="fixed inset-0 z-[85] bg-app overscroll-none">
           <div className="relative h-full w-full">
             <DayRouteMap
-              subplanes={subplanes}
+              subplanes={timedSubplanes}
               selectedDate={activeRouteDay}
               ubicacionNombre={plan.ubicacion_nombre ?? undefined}
               onViajeComputed={handleViajeComputed}
@@ -1684,7 +1763,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
         </div>
       )}
 
-      {activeTab === "gastos" && !isPast && canAdd && !showAddSheet && !showAddGastoSheet && !editingGasto && (
+      {activeTab === "gastos" && !isPast && canExpense && !showAddSheet && !showAddGastoSheet && !editingGasto && (
         <button
           type="button"
           onClick={openCreateGasto}
@@ -1701,7 +1780,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
       ) && (!isPast || membershipChecked || isAdmin) && (membershipChecked || isAdmin) && (
         <div className="pointer-events-none fixed bottom-[calc(env(safe-area-inset-bottom)+16px)] right-[calc(env(safe-area-inset-right)+16px)] z-[65] md:hidden">
           <div className={`absolute bottom-[calc(100%+12px)] right-0 flex flex-col items-end gap-2 transition-all duration-200 ease-out ${mobileCreateOpen ? "pointer-events-auto translate-y-0 opacity-100" : "pointer-events-none translate-y-2 opacity-0"}`}>
-            {!isPast && canAdd && (
+            {!isPast && canCreate && (
               <button
                 type="button"
                 onClick={openCreateSubplan}
@@ -1716,7 +1795,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                 </span>
               </button>
             )}
-            {!isPast && (
+            {!isPast && canExpense && (
               <button
                 type="button"
                 onClick={openCreateGasto}
@@ -1767,8 +1846,25 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
         </div>
       )}
 
-      {showAddSheet && plan && !isPast && canAdd && (
+      {ideasOpen && !isPast && (
+        <SinFechaSheet ideas={visibleIdeas} h={ideaHandlers} onClose={() => setIdeasOpen(false)} onAdd={canCreate ? () => openIdeaSheet({ noDay: true }) : undefined} />
+      )}
+
+      {showAddSheet && plan && !isPast && (canCreate || canEditPlan) && (
         <AddSubplanSheet
+          key={ideaSheet?.idea ? `idea-${ideaSheet.idea.id}` : "activity"}
+          idea={ideaSheet?.idea}
+          ideaMode={ideaSheet?.mode}
+          initialNoDay={ideaSheet?.noDay}
+          ideas={canEditPlan ? visibleIdeas : []}
+          onPickIdea={(idea) => openIdeaSheet({ idea, mode: "schedule" }, addSheetInitialDate)}
+          onIdeasChanged={() => {
+            reloadIdeas();
+            loadGastos();
+            fetchSubplanes(plan.id).then(applyLoadedSubplanes).catch(console.error);
+          }}
+          canDelete={!editingSubplan || may.delete(editingSubplan.creado_por_user_id)}
+          canDeleteExpenses={isAdmin || !editingSubplan || gastos.every((g) => g.subplan_id !== editingSubplan.id || g.created_by_user_id === user?.id)}
           planId={plan.id}
           planStartDate={plan.inicio_at}
           planEndDate={plan.fin_at}
@@ -1782,10 +1878,16 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
             setAddSheetInitialHora(undefined);
             setAddSheetInitialTipo(undefined);
             setAddSheetInitialUbicacion(undefined);
+            setAddSheetInitialStep(undefined);
+            setIdeaSheet(null);
           }}
           onSaved={handleSubplanSaved}
           onDeleted={handleSubplanDeleted}
           gastosCount={editingSubplan ? gastos.filter((g) => g.subplan_id === editingSubplan.id).length : 0}
+          moveWarning={(() => {
+            const own = editingSubplan ? gastos.filter((g) => g.subplan_id === editingSubplan.id) : [];
+            return own.length ? moveWithExpensesText(own.length, formatMoney(own.reduce((sum, g) => sum + g.total, 0), expenseSummary.currency)) : undefined;
+          })()}
           isAdmin={isAdmin}
           activityExpenses={editingSubplan ? activityExpensesOf(editingSubplan.id) : undefined}
           onParticipantsChanged={() => { fetchSubplanes(plan.id).then(applyLoadedSubplanes).catch(console.error); }}
@@ -1795,6 +1897,18 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
           initialTipo={addSheetInitialTipo}
           initialUbicacion={addSheetInitialUbicacion}
           initialSubplan={editingSubplan}
+          initialStep={addSheetInitialStep}
+        />
+      )}
+
+      {showPermissions && plan && user && isAdmin && (
+        <PlanSettingsSheet
+          planId={plan.id}
+          planName={plan.titulo}
+          meId={user.id}
+          frimeeChatId={planChat && planChat.miembros.length >= 3 ? planChat.chat_id : undefined}
+          onClose={() => setShowPermissions(false)}
+          onChanged={reloadPermissions}
         />
       )}
 
@@ -1851,7 +1965,11 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
           setSelectedGastoId(null);
           setEditingGasto(g);
         }}
-        onOpenActivity={() => setActiveTab("itinerario")}
+        onOpenActivity={(subplanId) => {
+          setActiveTab("itinerario");
+          // An activity with no day is not on the itinerary: show «Sin fecha».
+          if (ideas.some((i) => i.subplan_id === subplanId)) setIdeasOpen(true);
+        }}
         onClose={() => setSelectedGastoId(null)}
         onDeleted={() => {
           // The detail modal closes itself once the voided expense leaves the list.

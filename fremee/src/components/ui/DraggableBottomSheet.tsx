@@ -58,15 +58,16 @@ function getClientY(event: ReactPointerEvent<HTMLElement>) {
   return event.clientY;
 }
 
+// Element, not HTMLElement: pressing right on a button's icon lands on an <svg>, and it is still the button.
 function shouldIgnoreDragStart(target: EventTarget | null) {
-  if (!(target instanceof HTMLElement)) return false;
+  if (!(target instanceof Element)) return false;
   if (target.closest("[data-sheet-drag-handle='true']")) return false;
 
   return target.closest(INTERACTIVE_SELECTOR) !== null;
 }
 
 function isInteractiveTarget(target: EventTarget | null) {
-  return target instanceof HTMLElement && target.closest(INTERACTIVE_SELECTOR) !== null;
+  return target instanceof Element && target.closest(INTERACTIVE_SELECTOR) !== null;
 }
 
 export function DraggableBottomSheet({

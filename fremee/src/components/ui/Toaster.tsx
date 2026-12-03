@@ -70,7 +70,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed bottom-[calc(env(safe-area-inset-bottom)+72px)] left-0 right-0 z-[200] flex flex-col items-center gap-[var(--space-2)] px-[var(--space-4)] md:bottom-[var(--space-6)] md:items-end md:pr-[var(--space-6)]"
+        className="pointer-events-none fixed bottom-[calc(env(safe-area-inset-bottom)+72px)] left-0 right-0 z-[1600] flex flex-col items-center gap-[var(--space-2)] px-[var(--space-4)] md:bottom-[var(--space-6)] md:items-end md:pr-[var(--space-6)]"
       >
         {toasts.map((t) => t.action ? (
           <div
@@ -82,7 +82,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => { const a = t.action; dismiss(t.id); a?.onClick(); }}
-              className="min-h-[40px] shrink-0 rounded-[8px] px-[var(--space-2)] font-[var(--fw-semibold)] text-[var(--chat-accent-text)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--primary)]"
+              className={`min-h-[40px] shrink-0 rounded-[8px] px-[var(--space-2)] font-[var(--fw-semibold)] hover:underline focus-visible:outline-2 ${t.type === "info" ? "text-[var(--chat-accent-text)] focus-visible:outline-[var(--primary)]" : "underline underline-offset-4 focus-visible:outline-white"}`}
             >
               {t.action.label}
             </button>

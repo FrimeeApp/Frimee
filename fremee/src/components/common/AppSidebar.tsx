@@ -29,9 +29,11 @@ import { useToast } from "@/components/ui/Toaster";
 import { isPlanFinished } from "@/lib/plan-dates";
 import CreateMenu, { type CreateMenuPlanContext } from "@/components/common/CreateMenu";
 import ProfileMenu from "@/components/common/ProfileMenu";
+import { fetchBlockedPlans } from "@/services/api/endpoints/permisos.endpoint";
+import { NOTHING_BLOCKED, type BlockedPlans } from "@/components/plans/permissions/permissionsModel";
 
 // Plans for the «Crear» menu, shared by every page's sidebar for a minute.
-let createPlansCache: { userId: string; at: number; plans: FeedPlanItemDto[] } | null = null;
+let createPlansCache: { userId: string; at: number; plans: FeedPlanItemDto[]; blocked: BlockedPlans } | null = null;
 const LAST_PLAN_KEY = "frimee:ultimo-plan";
 
 type IconProps = {
@@ -133,6 +135,7 @@ export default function AppSidebar({ onCreatePlan, onCreateGroup, hideMobileNav,
   const asideRef = useRef<HTMLElement>(null);
   const expenseCreatedRef = useRef(false);
   const [createPlans, setCreatePlans] = useState<FeedPlanItemDto[] | null>(null);
+  const [blocked, setBlocked] = useState<BlockedPlans>(NOTHING_BLOCKED);
   const [lastPlanId, setLastPlanId] = useState<number | null>(null);
 
   const { user, profile, signOut } = useAuth();
@@ -144,11 +147,13 @@ export default function AppSidebar({ onCreatePlan, onCreateGroup, hideMobileNav,
     const cached = createPlansCache;
     if (cached && cached.userId === user.id && Date.now() - cached.at < 60_000) {
       setCreatePlans(cached.plans);
+      setBlocked(cached.blocked);
       return;
     }
-    void listUserRelatedPlans({ userId: user.id, limit: 100 })
-      .then((plans) => {
-        createPlansCache = { userId: user.id, at: Date.now(), plans };
+    void Promise.all([listUserRelatedPlans({ userId: user.id, limit: 100 }), fetchBlockedPlans(user.id)])
+      .then(([plans, nextBlocked]) => {
+        createPlansCache = { userId: user.id, at: Date.now(), plans, blocked: nextBlocked };
+        setBlocked(nextBlocked);
         setCreatePlans(plans);
       })
       .catch(() => setCreatePlans((prev) => prev ?? []));
@@ -374,10 +379,10 @@ export default function AppSidebar({ onCreatePlan, onCreateGroup, hideMobileNav,
 
     setExpensePlansLoading(true);
     try {
-      const plans = await listUserRelatedPlans({ userId: user.id, limit: 100 });
+      const [plans, nextBlocked] = await Promise.all([listUserRelatedPlans({ userId: user.id, limit: 100 }), fetchBlockedPlans(user.id)]);
       setExpensePlans(
         plans
-          .filter((plan) => !isPlanFinished(plan.endsAt))
+          .filter((plan) => !isPlanFinished(plan.endsAt) && !nextBlocked.expense.has(plan.id))
           .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
       );
     } catch {
@@ -869,6 +874,7 @@ export default function AppSidebar({ onCreatePlan, onCreateGroup, hideMobileNav,
         anchorRef={desktopCreateRef}
         sidebarRef={asideRef}
         plans={createPlans}
+        blocked={blocked}
         lastPlanId={lastPlanId}
         planContext={planContext}
         onActividadEnPlan={openActividadEnPlan}

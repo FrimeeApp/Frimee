@@ -4,15 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Ban, Bell, BellOff, CalendarPlus, Camera, Check, ChevronLeft, ChevronRight, FileText, Image as ImageIcon, Link2, LogOut,
-  MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Sparkles, Star, Trash, Trash2, User, UserMinus, Users,
+  MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Settings, Sparkles, Star, Trash, Trash2, User, UserMinus, Users,
 } from "lucide-react";
 import {
   addChatMember, leaveChat, resolveChatAvatar, resolveChatName, updateChatFoto,
   type ChatListItem,
 } from "@/services/api/repositories/chat.repository";
 import {
-  eliminarChatEndpoint, quitarMiembroEndpoint, renombrarChatEndpoint, silenciarChatEndpoint, vaciarChatEndpoint, getFrimeeSugiereEndpoint, setFrimeeSugiereEndpoint,
-  contenidoChatEndpoint, type ChatInfo, type ChatInfoPlan, type ChatNotice, type ContenidoRow, type ContenidoTipo,
+  eliminarChatEndpoint, quitarMiembroEndpoint, renombrarChatEndpoint, silenciarChatEndpoint, vaciarChatEndpoint, getFrimeeSugiereEndpoint, contenidoChatEndpoint, type ChatInfo, type ChatInfoPlan, type ChatNotice, type ContenidoRow, type ContenidoTipo,
 } from "@/services/api/endpoints/chat.endpoint";
 import { listGastosForPlanEndpoint, type GastoRow } from "@/services/api/endpoints/gastos.endpoint";
 import { formatMoney } from "@/lib/formatters";
@@ -26,6 +25,7 @@ import { Sheet } from "@/components/chat/bitacora/Sheet";
 import { InChatList, IN_CHAT_LABEL } from "@/components/chat/info/InChatList";
 import { BlockConfirm } from "@/components/chat/info/BlockConfirm";
 import { useBloqueos } from "@/hooks/useBloqueos";
+import { PlanSettingsSheet } from "@/components/plans/permissions/PlanSettingsSheet";
 import { shareOf } from "@/lib/gastos-shares";
 
 type Member = ChatListItem["miembros"][number];
@@ -259,7 +259,10 @@ export function ChatInfoPanel(props: ChatInfoPanelProps) {
 
       <MuteSection chat={chat} info={info} onChanged={props.onChanged} />
 
-      {isPlan && chat.miembros.length >= 3 && <FrimeeSuggestSection chatId={chat.chat_id} canChange={Boolean(props.isPlanAdmin)} />}
+      {/* Admins change it in «Ajustes del plan»; the rest see how it is. */}
+      {isPlan && chat.miembros.length >= 3 && !props.isPlanAdmin && <FrimeeSuggestSection chatId={chat.chat_id} />}
+
+      {isPlan && props.isPlanAdmin && props.planId ? <PlanSettingsRow planId={props.planId} planName={name} meId={currentUserId} frimeeChatId={chat.miembros.length >= 3 ? chat.chat_id : undefined} /> : null}
 
       <section className="flex flex-col border-t border-app pt-[12px]">
         <DangerRow icon={<Trash2 className="size-[18px]" />} label="Vaciar el chat" hint={isDirecto ? "Borra los mensajes, el chat sigue en tu lista" : undefined} onClick={() => setConfirm({ kind: "vaciar" })} />
@@ -937,52 +940,43 @@ function MuteSection({ chat, info, onChanged }: { chat: ChatListItem; info: Chat
   );
 }
 
-/** «Frimee sugiere planes»: un interruptor por chat de plan (3 o más personas); lo cambia un admin del plan. */
-function FrimeeSuggestSection({ chatId, canChange }: { chatId: string; canChange: boolean }) {
+/** «Frimee sugiere planes» for those who are not admins: how it is. Admins change it in «Ajustes del plan». */
+function FrimeeSuggestSection({ chatId }: { chatId: string }) {
   const [on, setOn] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    getFrimeeSugiereEndpoint(chatId).then((v) => { if (!cancelled) setOn(v); }).catch(() => { if (!cancelled) setOn(true); });
+    getFrimeeSugiereEndpoint(chatId).then((v) => { if (!cancelled) setOn(v); }).catch(() => {});
     return () => { cancelled = true; };
   }, [chatId]);
 
-  const toggle = async () => {
-    if (busy || on === null || !canChange) return;
-    const next = !on;
-    setOn(next);
-    setBusy(true);
-    setError(null);
-    try {
-      await setFrimeeSugiereEndpoint(chatId, next);
-    } catch (e) {
-      logError("Error cambiando las sugerencias de Frimee", e);
-      setOn(!next);
-      setError(failText(e, "No se ha podido cambiar"));
-    } finally {
-      setBusy(false);
-    }
-  };
-
+  // Nothing to say until it is known.
+  if (on === null) return null;
   return (
     <section>
       <SectionTitle>Frimee</SectionTitle>
-      <button
-        type="button" role="switch" aria-checked={on ?? true} aria-disabled={!canChange || undefined} disabled={on === null}
-        onClick={() => void toggle()}
-        className={`flex min-h-[52px] w-full items-center gap-[12px] rounded-[8px] py-[4px] pl-[8px] pr-[4px] text-left ${canChange ? "hover:bg-[var(--surface-2)]" : "cursor-default"}`}
-      >
+      <div className="flex min-h-[52px] items-center gap-[12px] py-[4px] pl-[8px] pr-[4px]">
         <span className="flex size-[34px] shrink-0 items-center justify-center rounded-[8px] bg-[var(--surface-2)] text-muted"><Sparkles className="size-[18px]" aria-hidden /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] text-app">Frimee sugiere planes</span>
-          <span className="block text-[12px] text-muted">{canChange ? "Propone lo que se habla en el chat" : "Solo un admin del plan lo cambia"}</span>
+          <span className="block text-[12px] text-muted">Solo un admin del plan lo cambia</span>
         </span>
-        <span aria-hidden className={`relative h-[26px] w-[44px] shrink-0 rounded-full transition-colors motion-reduce:transition-none ${on ?? true ? "bg-[var(--primary)]" : "bg-[var(--border)]"} ${canChange ? "" : "opacity-60"}`}>
-          <span className={`absolute top-[3px] size-[20px] rounded-full bg-[var(--bg)] transition-[left] duration-150 motion-reduce:transition-none ${on ?? true ? "left-[21px]" : "left-[3px]"}`} />
-        </span>
+        <span className="pr-[4px] text-[13px] text-muted">{on ? "Activado" : "Desactivado"}</span>
+      </div>
+    </section>
+  );
+}
+
+/** Admins only: who can do what in this plan, and its extras. */
+function PlanSettingsRow({ planId, planName, meId, frimeeChatId }: { planId: number; planName: string; meId: string; frimeeChatId?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="flex flex-col border-t border-app pt-[12px]">
+      <button type="button" onClick={() => setOpen(true)} className="flex min-h-[52px] w-full items-center gap-[12px] rounded-[8px] py-[4px] pl-[8px] pr-[4px] text-left hover:bg-[var(--surface-2)]">
+        <span className="flex size-[34px] shrink-0 items-center justify-center rounded-[8px] bg-[var(--surface-2)] text-muted"><Settings className="size-[18px]" aria-hidden /></span>
+        <span className="min-w-0 flex-1 text-[15px] text-app">Ajustes del plan</span>
+        <ChevronRight className="mx-[8px] size-[18px] shrink-0 text-muted" aria-hidden />
       </button>
-      {error && <p role="alert" className="px-[8px] text-[13px] text-[var(--error)]">{error}</p>}
+      {open && <PlanSettingsSheet planId={planId} planName={planName} meId={meId} frimeeChatId={frimeeChatId} onClose={() => setOpen(false)} />}
     </section>
   );
 }

@@ -66,6 +66,8 @@ import { getOpenChat, setOpenChat } from "@/lib/open-chat";
 import { CallLine } from "@/components/chat/bitacora/CallLine";
 import { TripSummaryCard, ExpenseCard, PlanItemCard } from "@/components/chat/bitacora/MomentCards";
 import { PlaceCard } from "@/components/chat/bitacora/PlaceCard";
+import { usePlanPermissions } from "@/components/plans/permissions/usePlanPermissions";
+import { planCan } from "@/components/plans/permissions/permissionsModel";
 import { FrimeeGroupSuggestion } from "@/components/chat/bitacora/FrimeeGroupSuggestion";
 import { FrimeeProposal } from "@/components/chat/bitacora/FrimeeProposal";
 import { MessageActions, DiamondIcon } from "@/components/chat/bitacora/MessageActions";
@@ -286,6 +288,7 @@ export function ChatConversation({
   const [messages, setMessages] = useState<LocalMsg[]>([]);
   // Who I blocked: their group messages are covered, and in their 1 a 1 I cannot write.
   const { bloqueados, desbloquear } = useBloqueos();
+  const { permissions } = usePlanPermissions(planId ?? 0);
   const [unblockError, setUnblockError] = useState<string | null>(null);
   // Who I blocked, only in a 1 a 1 (null elsewhere): read inside the realtime handlers.
   const bloqueoRef = useRef<{ set: Set<string>; directo: boolean }>({ set: bloqueados, directo: false });
@@ -380,6 +383,7 @@ export function ChatConversation({
   }, [chat.chat_id]);
   // Admin of this chat: of its plan, or of its group (fn_chat_info). The DB checks it again.
   const iAmAdmin = Boolean(isAdmin) || Boolean(chatInfo?.admins.includes(currentUserId));
+  const may = planCan(permissions, iAmAdmin, currentUserId);
   // «Eliminar»: for me, or for everyone (mine; an admin's with anyone's).
   const [deleting, setDeleting] = useState<MensajeRow | null>(null);
   // A notice arriving now (someone renamed, added, removed or left): the panel and the list catch up.
@@ -932,8 +936,9 @@ export function ChatConversation({
     const g = sugerencias[m.id]?.gasto;
     return g?.es_gasto && g.importe ? { titulo: g.concepto ?? "", importe: g.importe, pagador: m.sender_id } : null;
   };
-  // In a plan's chat, any member adds to the plan; in a chat without a plan, «¿Dónde la guardo?».
-  const canPlan = true;
+  // In a plan's chat, whoever the plan's permissions let (in a group of 3 or more the rest propose, which is
+  // always open); in a chat without a plan, «¿Dónde la guardo?».
+  const canPlan = !planId || may.create || canProposeToGroup(chat.miembros.length);
   // A chat without a plan only makes plans (activities are talked about in the plan's chat), and a
   // message a plan was already made from loses its diamond for everyone («Plan creado» links to it).
   // The message a plan was made from is sealed for everyone: filled diamond, «En «X» · Abrir».
@@ -2864,7 +2869,7 @@ export function ChatConversation({
               : puedePlan(m) && (planFrom(m) || reading.has(m.id)) ? () => addToPlan(m, { x: contextMenu.x, y: contextMenu.y }) : undefined}
             addToPlanLabel={sellados.has(m.id) ? selladoLabel(sellados.get(m.id)!) : planId ? undefined : "Crear plan con esto"}
             addToPlanSealed={sellados.has(m.id)}
-            onRegisterExpense={planId && gastoFrom(m) ? () => registerExpense(m) : undefined}
+            onRegisterExpense={planId && may.expense && gastoFrom(m) ? () => registerExpense(m) : undefined}
           />
         );
       })()}
@@ -3473,7 +3478,7 @@ export function ChatConversation({
                 } else if (e.key === "Delete" && msg.id > 0) {
                   e.preventDefault();
                   setDeleting(msg);
-                } else if (key === "g" && !e.shiftKey && planId && gastoFrom(msg)) {
+                } else if (key === "g" && !e.shiftKey && planId && may.expense && gastoFrom(msg)) {
                   e.preventDefault();
                   registerExpense(msg);
                 } else if (key === "p" && !e.shiftKey && sellados.has(msg.id)) {

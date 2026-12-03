@@ -4,13 +4,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   BusFront, CarFront, CarTaxiFront, Check, CircleAlert, CircleEllipsis,
-  FerrisWheel, Footprints, Hotel, LoaderCircle, MapPin, Plane, Search, Ship,
+  FerrisWheel, Footprints, Hotel, Lightbulb, LoaderCircle, MapPin, Plane, Search, Ship,
   TrainFront, TramFront, UtensilsCrossed, X,
 } from "lucide-react";
 import {
   createSubplan, updateSubplan, deleteSubplan,
   type SubplanRow, type TipoSubplan, TIPOS_TRANSPORTE,
 } from "@/services/api/endpoints/subplanes.endpoint";
+import { moveSubplanToIdeas, saveIdea, scheduleIdea, type IdeaRow } from "@/services/api/endpoints/ideas.endpoint";
+import { defaultGoing, sortIdeas } from "@/components/plans/ideas/ideasModel";
 import { loadGoogleMapsScript } from "@/lib/googleMaps";
 import LocationAutocomplete, { type Coords } from "@/components/plans/LocationAutocomplete";
 import { isoDateOnly, timeToMin } from "./plan-utils";
@@ -144,17 +146,19 @@ function PlaceField({
 // ── Days of the plan: one row up to 7 days, a week grid beyond ───────────────
 
 export function DaysPicker({
-  days, start, end, range, busyDays, onPick,
+  days, start, end, range, busyDays, onPick, noDay = false, onNoDay,
 }: {
   days: string[]; start: string; end: string | null; range: boolean;
   busyDays: Set<string>; onPick: (d: string) => void;
+  /** «Sin día»: only offered when `onNoDay` is given. */
+  noDay?: boolean; onNoDay?: () => void;
 }) {
   const selRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { selRef.current?.scrollIntoView({ block: "nearest" }); }, []);
   const realEnd = end ?? start;
   const cell = (d: string, compact: boolean) => {
-    const on = d === start || d === realEnd;
-    const mid = d > start && d < realEnd;
+    const on = !noDay && (d === start || d === realEnd);
+    const mid = !noDay && d > start && d < realEnd;
     const idx = days.indexOf(d) + 1;
     const dot = busyDays.has(d);
     const nice = fmt(d, { weekday: "long", day: "numeric", month: "long" });
@@ -176,9 +180,15 @@ export function DaysPicker({
   };
 
   if (days.length <= 7) {
+    const columns = onNoDay ? Math.min(days.length + 1, 6) : Math.min(days.length, 5) || 1;
     return (
-      <div role="group" aria-label="Día del plan" className="wz-days" style={{ gridTemplateColumns: `repeat(${Math.min(days.length, 5) || 1}, 1fr)` }}>
+      <div role="group" aria-label="Día del plan" className="wz-days" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
         {days.map((d) => cell(d, false))}
+        {onNoDay && (
+          <button type="button" className={`wz-day ${noDay ? "on" : "!border-dashed"}`} aria-pressed={noDay} onClick={onNoDay}>
+            <Lightbulb className="size-5" aria-hidden /><span className="d">Sin día</span>
+          </button>
+        )}
         {range && <span className="sr-only">Toca el primer y el último día.</span>}
       </div>
     );
@@ -198,6 +208,7 @@ export function DaysPicker({
     m.cells.push(d);
   }
   return (
+    <>
     <div className="wz-cal" role="group" aria-label="Día del plan">
       <p className="wz-tm mb-1">D = día del viaje · punto = ya tiene actividades</p>
       {months.map((m) => (
@@ -210,6 +221,12 @@ export function DaysPicker({
         </div>
       ))}
     </div>
+    {onNoDay && (
+      <button type="button" className={`wz-day mt-2 w-full ${noDay ? "on" : "!border-dashed"}`} style={{ height: 44, flexDirection: "row", gap: 8 }} aria-pressed={noDay} onClick={onNoDay}>
+        <Lightbulb className="size-[18px]" aria-hidden /><span className="text-[13px] font-semibold">Sin día</span>
+      </button>
+    )}
+    </>
   );
 }
 
@@ -239,6 +256,24 @@ export type AddSheetProps = {
   initialUbicacion?: { nombre: string; lat?: number; lng?: number; buscar?: string };
   initialDate?: string;
   initialSubplan?: SubplanRow | null;
+  /** Open on a later step («Ponerle hora» goes straight to «Cuándo»). */
+  initialStep?: number;
+  /** An idea of «Sin fecha»: being edited, or being given a day. */
+  idea?: IdeaRow | null;
+  ideaMode?: "edit" | "schedule";
+  /** New, with «Sin día» already chosen («Añadir idea»). */
+  initialNoDay?: boolean;
+  /** «Desde Sin fecha»: offered when adding from a day. */
+  ideas?: IdeaRow[];
+  onPickIdea?: (idea: IdeaRow) => void;
+  /** Something changed in «Sin fecha» (and perhaps in the itinerary): reload both. */
+  onIdeasChanged?: () => void;
+  /** Whether I may delete this activity (its creator or an admin). */
+  canDelete?: boolean;
+  /** Deleting it with its expenses: all of them yours, or you are an admin. */
+  canDeleteExpenses?: boolean;
+  /** What to confirm before it loses its day (it has expenses). */
+  moveWarning?: string;
   /** Para «Quién va» al editar: solo un admin añade o quita a otras personas. */
   isAdmin?: boolean;
   /** Gastos de esta actividad, para el aviso al salir. */
@@ -250,8 +285,11 @@ export type AddSheetProps = {
 export function AddSubplanSheet({
   planId, planStartDate, planEndDate, planTitle, subplanes,
   onClose, onSaved, onDeleted, gastosCount = 0, initialTitulo, initialHora, initialTipo, initialUbicacion, initialDate, initialSubplan,
-  isAdmin = false, activityExpenses, onParticipantsChanged,
+  isAdmin = false, activityExpenses, onParticipantsChanged, initialStep,
+  idea = null, ideaMode, initialNoDay = false, ideas = [], onPickIdea, onIdeasChanged, canDelete = true, canDeleteExpenses = true, moveWarning,
 }: AddSheetProps) {
+  const scheduling = Boolean(idea) && ideaMode === "schedule";
+  const editingIdea = Boolean(idea) && ideaMode === "edit";
   const { isClosing, requestClose } = useModalCloseAnimation(onClose);
   const { toast } = useToast();
 
@@ -285,42 +323,54 @@ export function AddSubplanSheet({
   const defaultHoraFin = initialSubplan ? (initialSubplan.all_day ? "" : toLocalTime(initialSubplan.fin_at))
     : horaFromMessage ? minToHHMM(Math.min(timeToMin(horaFromMessage) + 60, 23 * 60 + 59)) : "";
 
-  const [titulo,             setTitulo]             = useState(initialSubplan?.titulo ?? initialTitulo ?? "");
-  const [nombreTocado,       setNombreTocado]       = useState(Boolean(initialSubplan || initialTitulo));
-  const [descripcion,        setDescripcion]        = useState(initialSubplan?.descripcion ?? "");
+  const [titulo,             setTitulo]             = useState(initialSubplan?.titulo ?? idea?.titulo ?? initialTitulo ?? "");
+  const [nombreTocado,       setNombreTocado]       = useState(Boolean(initialSubplan || idea || initialTitulo));
+  const [descripcion,        setDescripcion]        = useState(initialSubplan?.descripcion ?? idea?.descripcion ?? "");
+  const [noDay,              setNoDay]              = useState(initialNoDay || editingIdea);
+  const [enlace,             setEnlace]             = useState(idea?.link ?? "");
   const [fecha,              setFecha]              = useState(defaultDate);
   const [fechaFin,           setFechaFin]           = useState<string | null>(initialEndDate && initialEndDate !== defaultDate ? initialEndDate : null);
   const [variosDias,         setVariosDias]         = useState(Boolean(initialEndDate && initialEndDate !== defaultDate));
   const [esperandoFin,       setEsperandoFin]       = useState(false);
   const [horaInicio,         setHoraInicio]         = useState(defaultHoraInicio);
   const [horaFin,            setHoraFin]            = useState(defaultHoraFin);
-  const [tipo,               setTipo]               = useState<TipoSubplan | null>(initialSubplan?.tipo ?? initialTipo ?? null);
-  const [ubicacion,          setUbicacion]          = useState(initialSubplan?.ubicacion_nombre ?? initialUbicacion?.nombre ?? "");
+  const [tipo,               setTipo]               = useState<TipoSubplan | null>(initialSubplan?.tipo ?? idea?.tipo ?? initialTipo ?? null);
+  const [ubicacion,          setUbicacion]          = useState(initialSubplan?.ubicacion_nombre ?? idea?.ubicacion_nombre ?? initialUbicacion?.nombre ?? "");
   const [ubicacionCoords,    setUbicacionCoords]    = useState<Coords | null>(
     initialSubplan?.ubicacion_lat != null && initialSubplan?.ubicacion_lng != null
       ? { lat: initialSubplan.ubicacion_lat, lng: initialSubplan.ubicacion_lng }
-      : !initialSubplan && initialUbicacion?.lat != null && initialUbicacion?.lng != null
-        ? { lat: initialUbicacion.lat, lng: initialUbicacion.lng } : null,
+      : idea?.ubicacion_lat != null && idea.ubicacion_lng != null
+        ? { lat: idea.ubicacion_lat, lng: idea.ubicacion_lng }
+        : !initialSubplan && initialUbicacion?.lat != null && initialUbicacion?.lng != null
+          ? { lat: initialUbicacion.lat, lng: initialUbicacion.lng } : null,
   );
-  const [ubicacionFin,       setUbicacionFin]       = useState(initialSubplan?.ubicacion_fin_nombre ?? "");
+  const [ubicacionFin,       setUbicacionFin]       = useState(initialSubplan?.ubicacion_fin_nombre ?? idea?.ubicacion_fin_nombre ?? "");
   const [ubicacionFinCoords, setUbicacionFinCoords] = useState<Coords | null>(
     initialSubplan?.ubicacion_fin_lat != null && initialSubplan?.ubicacion_fin_lng != null
-      ? { lat: initialSubplan.ubicacion_fin_lat, lng: initialSubplan.ubicacion_fin_lng } : null,
+      ? { lat: initialSubplan.ubicacion_fin_lat, lng: initialSubplan.ubicacion_fin_lng }
+      : idea?.ubicacion_fin_lat != null && idea.ubicacion_fin_lng != null
+        ? { lat: idea.ubicacion_fin_lat, lng: idea.ubicacion_fin_lng } : null,
   );
   const [transporteLlegada,  setTransporteLlegada]  = useState<string | null>(initialSubplan?.transporte_llegada ?? null);
   const [saving,             setSaving]             = useState(false);
+  const movedRef = useRef<number | null>(null);
   const [saveError,          setSaveError]          = useState<string | null>(null);
   const [discardOpen,        setDiscardOpen]        = useState(false);
+  const [moveOpen,           setMoveOpen]           = useState(false);
   const [deleteOpen,         setDeleteOpen]         = useState(false);
   const [deleteGastos,       setDeleteGastos]       = useState(false);
-  const [step,               setStep]               = useState(1);
+  const [step,               setStep]               = useState(initialStep ?? 1);
   const [error,              setError]              = useState<string | null>(null);
   // Quién va: null = todos los miembros del plan (el modo por defecto; los miembros nuevos entran solos).
   const { user } = useAuth();
   const { people, status: peopleStatus, reload: reloadPeople } = usePlanPeople(planId);
   const [participantes,      setParticipantes]      = useState<string[] | null>(null);
   const allIds = useMemo(() => people.map((p) => p.id), [people]);
-  const whoGoesValue = participantes ?? allIds;
+  // Giving an idea a day proposes those interested, until someone picks.
+  const [whoPicked, setWhoPicked] = useState(false);
+  const proposed = scheduling && idea && !whoPicked ? defaultGoing(idea, allIds) : participantes;
+  const whoGoesValue = proposed ?? allIds;
+  const pickWho = (ids: string[]) => { setWhoPicked(true); setParticipantes(ids.length === allIds.length ? null : ids); };
   // Al editar: quién va ahora (lo que ya había, más lo que se cambie desde esta sección).
   const [goingOverride, setGoingOverride] = useState<string[] | null>(null);
   const [partBusy, setPartBusy] = useState(false);
@@ -468,10 +518,15 @@ export function AddSubplanSheet({
     }
   };
   const canStep1 = tipo != null && titulo.trim().length > 0;
-  const canStep2 = !finAntesQueInicio && !horasIncompletas;
+  const canStep2 = noDay || (!finAntesQueInicio && !horasIncompletas);
 
   const handleSubmit = async () => {
     if (saving || !tipo || !canStep1 || !canStep2) return;
+    if (noDay) {
+      if (initialSubplan && moveWarning && !movedRef.current) { setMoveOpen(true); return; }
+      await saveWithoutDay(tipo);
+      return;
+    }
     if (fecha < minDate || fecha > maxDate || efectivaFechaFin > maxDate) { setError("La actividad tiene que estar dentro de las fechas del plan."); setStep(2); return; }
 
     setSaving(true);
@@ -510,6 +565,14 @@ export function AddSubplanSheet({
         transporteLlegada: normalized.transporte_llegada,
       };
 
+      if (idea) {
+        await scheduleIdea(idea.id, { ...apiInput, ...(proposed ? { participantes: proposed } : {}) });
+        onIdeasChanged?.();
+        toast(`${apiInput.titulo} · ${fechaCorta(fecha)}`, "success", { label: "Ver", onClick: () => document.getElementById(itineraryDayId(fecha))?.scrollIntoView({ behavior: "smooth", block: "start" }) });
+        requestClose();
+        return;
+      }
+
       let saved: SubplanRow;
       if (initialSubplan) {
         await updateSubplan({ subplanId: initialSubplan.id, ...apiInput });
@@ -546,6 +609,33 @@ export function AddSubplanSheet({
     }
   };
 
+  /** Saves into «Sin fecha»: a new idea, an edited one, or an activity that loses its day. */
+  const saveWithoutDay = async (type: TipoSubplan) => {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      // Expenses, bookings and who goes stay with it. A retry after this finds the idea already made.
+      const ideaId = initialSubplan ? movedRef.current ?? (movedRef.current = await moveSubplanToIdeas(initialSubplan.id)) : idea?.id ?? null;
+      await saveIdea({
+        planId, ideaId, tipo: type, titulo: titulo.trim(), descripcion: descripcion.trim(), link: enlace.trim(),
+        ubicacionNombre: ubicacion.trim(),
+        ubicacionLat: ubicacionCoords?.lat ?? null, ubicacionLng: ubicacionCoords?.lng ?? null,
+        ubicacionFinNombre: esTransporte ? ubicacionFin.trim() : null,
+        ubicacionFinLat: esTransporte ? (ubicacionFinCoords?.lat ?? null) : null,
+        ubicacionFinLng: esTransporte ? (ubicacionFinCoords?.lng ?? null) : null,
+      });
+      if (initialSubplan) onDeleted?.(initialSubplan);
+      onIdeasChanged?.();
+      toast(initialSubplan ? `${titulo.trim()} ha pasado a Sin fecha` : "Idea guardada en Sin fecha", "success");
+      requestClose();
+    } catch (error) {
+      const e = error as { code?: string; message?: string };
+      if (movedRef.current) onIdeasChanged?.();
+      setSaveError((e.code === "42501" || e.code === "22023") && e.message ? e.message : "No se pudo guardar. Comprueba la conexión y vuelve a intentarlo. Lo que has escrito sigue aquí.");
+      setSaving(false);
+    }
+  };
+
   const handleDelete = async () => {
     if (!initialSubplan) return;
     setDeleteOpen(false);
@@ -555,29 +645,25 @@ export function AddSubplanSheet({
       onDeleted?.(initialSubplan);
       toast("Actividad eliminada", "success");
       requestClose();
-    } catch {
-      setSaveError("No se pudo eliminar la actividad. Comprueba la conexión y vuelve a intentarlo.");
+    } catch (error) {
+      const e = error as { code?: string; message?: string };
+      setSaveError(e.code === "42501" && e.message ? e.message : "No se pudo eliminar la actividad. Comprueba la conexión y vuelve a intentarlo.");
       setSaving(false);
     }
   };
 
-  const snapshot = (v: object) => JSON.stringify(v);
-  const initialSnapshot = useMemo(() => snapshot({
-    titulo: initialSubplan?.titulo ?? initialTitulo ?? "", descripcion: initialSubplan?.descripcion ?? "",
-    fecha: defaultDate, horaInicio: defaultHoraInicio, horaFin: defaultHoraFin,
-    tipo: initialSubplan?.tipo ?? initialTipo ?? null, ubicacion: initialSubplan?.ubicacion_nombre ?? initialUbicacion?.nombre ?? "",
-    transporteLlegada: initialSubplan?.transporte_llegada ?? null,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), []);
+  const current = JSON.stringify({
+    titulo: nombreTocado ? titulo : initialSubplan?.titulo ?? initialTitulo ?? "", descripcion, fecha, horaInicio, horaFin, tipo,
+    ubicacion: initialUbicacion && !initialSubplan ? initialUbicacion.nombre : ubicacion, transporteLlegada, noDay, enlace,
+  });
+  // What the sheet opened with (an activity, an idea, a chat message): the first render's values.
+  const [initialSnapshot] = useState(current);
   // Al editar, solo cuenta haber cambiado algo de verdad (como en Editar gasto y Editar plan): pasar de paso no es un
   // cambio, y apuntarse, salir, añadir o quitar gente se guarda al momento. Al crear, haber avanzado sí cuenta.
-  const hasProgress = (!isEditing && step > 1) || snapshot({
-    titulo: nombreTocado ? titulo : initialSubplan?.titulo ?? initialTitulo ?? "", descripcion, fecha, horaInicio, horaFin, tipo,
-    ubicacion: initialUbicacion && !initialSubplan ? initialUbicacion.nombre : ubicacion, transporteLlegada,
-  }) !== initialSnapshot;
+  const hasProgress = (!isEditing && !idea && step > (initialStep ?? 1)) || whoPicked || current !== initialSnapshot;
 
   function requestDismiss() {
-    if (saving || discardOpen || deleteOpen) return;
+    if (saving || discardOpen || deleteOpen || moveOpen) return;
     if (hasProgress) { setDiscardOpen(true); return; }
     requestClose();
   }
@@ -614,18 +700,30 @@ export function AddSubplanSheet({
   const summary = [
     { key: "t", label: <>{tipoMeta && <tipoMeta.Icon className="size-[13px]" aria-hidden />}{tipoMeta?.label}</> },
     ...(lugarMain ? [{ key: "l", label: <><MapPin className="size-[13px]" aria-hidden />{lugarMain}</> }] : []),
-    ...(step >= 3 ? [
+    ...(step >= 3 && !noDay ? [
       { key: "f", label: fechaFin ? cap(rango(fecha, fechaFin)) : fechaLarga },
       { key: "h", label: horasTxt ?? "Sin hora", missing: !horasTxt },
     ] : []),
   ];
   const transporte = transporteLlegada ? TRANSPORT_MAP[transporteLlegada] : null;
 
+  const heading = scheduling ? "Ponerle día" : editingIdea ? "Editar idea" : isEditing ? "Editar actividad" : "Nueva actividad";
+
   const footer = (() => {
+    if (scheduling) {
+      return (
+        <>
+          <button type="button" className="wz-tbtn mute" disabled={saving} onClick={requestDismiss}>Cancelar</button>
+          <button type="button" className="wz-fbtn" disabled={!canStep1 || !canStep2 || saving} onClick={() => void handleSubmit()}>
+            {saving ? <><LoaderCircle className="wz-spin size-[18px]" aria-hidden />Guardando…</> : saveError ? "Reintentar" : `Añadir al ${fechaCorta(fecha)}`}
+          </button>
+        </>
+      );
+    }
     if (step === 1) {
       return (
         <>
-          {isEditing && onDeleted ? (
+          {isEditing && onDeleted && canDelete ? (
             <button type="button" className="wz-tbtn" style={{ color: "var(--error)" }} disabled={saving} onClick={() => { setDeleteGastos(false); setDeleteOpen(true); }}>
               Eliminar actividad
             </button>
@@ -640,7 +738,7 @@ export function AddSubplanSheet({
       return (
         <>
           <button type="button" className="wz-tbtn" disabled={!canStep2 || saving} onClick={() => void handleSubmit()}>
-            {isEditing ? "Guardar ya" : "Crear ya, sin detalles"}
+            {isEditing || editingIdea ? "Guardar ya" : "Crear ya, sin detalles"}
           </button>
           <button type="button" className="wz-fbtn" disabled={!canStep2} onClick={advance}>Siguiente</button>
         </>
@@ -651,7 +749,7 @@ export function AddSubplanSheet({
         <button type="button" className="wz-tbtn mute" disabled={saving} onClick={() => setStep(2)}>Atrás</button>
         <button type="button" className="wz-fbtn" disabled={saving} onClick={() => void handleSubmit()}>
           {saving ? <><LoaderCircle className="wz-spin size-[18px]" aria-hidden />{isEditing ? "Guardando…" : "Creando…"}</>
-            : saveError ? "Reintentar" : isEditing ? "Guardar cambios" : "Crear actividad"}
+            : saveError ? "Reintentar" : isEditing || editingIdea ? "Guardar cambios" : noDay ? "Guardar idea" : "Crear actividad"}
         </button>
       </>
     );
@@ -660,8 +758,8 @@ export function AddSubplanSheet({
   return (
     <>
       <Wizard
-        label={isEditing ? "Editar actividad" : "Nueva actividad"}
-        headTitle={[isEditing ? "Editar actividad" : "Nueva actividad", planTitle].filter(Boolean).join(" · ")}
+        label={heading}
+        headTitle={[heading, planTitle].filter(Boolean).join(" · ")}
         steps={STEPS}
         step={step}
         onStep={setStep}
@@ -682,6 +780,18 @@ export function AddSubplanSheet({
           {step === 1 && (
             <>
               <h2 className="wz-title" tabIndex={-1}>¿Qué hacéis?</h2>
+              {!isEditing && !idea && initialDate && onPickIdea && ideas.length > 0 && (
+                <>
+                  <WizardSection title={`Desde Sin fecha · ${ideas.length}`} />
+                  <div className="wz-chips">
+                    {sortIdeas(ideas).slice(0, 6).map((i) => (
+                      <button key={i.id} type="button" className="wz-chip" onClick={() => onPickIdea(i)}>
+                        <span className="ti"><Lightbulb className="size-[18px]" aria-hidden /></span>{i.titulo}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
               <WizardSection title="Tipo" id="wz-tipo" />
               <div role="radiogroup" aria-labelledby="wz-tipo" className="wz-tiles">
                 {ACTIVITY_TYPE_OPTIONS.map((t, i) => {
@@ -740,12 +850,12 @@ export function AddSubplanSheet({
 
           {step === 2 && (
             <>
-              <h2 className="wz-title" tabIndex={-1}>¿Cuándo?</h2>
+              <h2 className="wz-title" tabIndex={-1}>{scheduling ? "¿Qué día?" : "¿Cuándo?"}</h2>
               <WizardSummary items={summary} />
               <WizardSection
                 title="Día"
                 optional={rango(minDate, maxDate) + (planDays.length > 7 ? ` · ${planDays.length} días` : "")}
-                extra={planDays.length > 1 ? (
+                extra={planDays.length > 1 && !noDay ? (
                   <button
                     type="button" role="switch" aria-checked={variosDias} className="wz-sw"
                     onClick={() => { setVariosDias((v) => !v); setFechaFin(null); setEsperandoFin(!variosDias); }}
@@ -754,7 +864,16 @@ export function AddSubplanSheet({
                   </button>
                 ) : undefined}
               />
-              <DaysPicker days={planDays} start={fecha} end={fechaFin} range={variosDias} busyDays={busyDays} onPick={pickDay} />
+              <DaysPicker
+                days={planDays} start={fecha} end={fechaFin} range={variosDias} busyDays={busyDays}
+                onPick={(d) => { setNoDay(false); pickDay(d); }}
+                noDay={noDay}
+                onNoDay={scheduling ? undefined : () => { setNoDay(true); setError(null); }}
+              />
+              {noDay ? (
+                <p className="wz-tm mt-2">Se guarda en «Sin fecha».{initialSubplan && gastosCount > 0 ? " Sus gastos se quedan con la idea." : ""}</p>
+              ) : (
+              <>
               {variosDias && !fechaFin && <p className="wz-tm mt-2">Toca el primer y el último día.</p>}
 
               <WizardSection
@@ -809,7 +928,15 @@ export function AddSubplanSheet({
                 <p className="wz-tm mt-2">{fechaFin ? `Termina el ${fechaCorta(fechaFin)} · dura ${duracion}` : `Dura ${duracion}`}</p>
               )}
               {error && <p role="alert" className="wz-aviso">{error}</p>}
+              {scheduling && (
+                <WhoGoes
+                  people={people} value={whoGoesValue} onChange={pickWho} meId={user?.id}
+                  status={peopleStatus} onRetry={reloadPeople} activityTitle={titulo.trim() || undefined}
+                />
+              )}
               {solapesVisibles.length > 0 && <OverlapNotice className="mt-3" conflicts={solapesVisibles} people={people} meId={user?.id} />}
+              </>
+              )}
             </>
           )}
 
@@ -817,11 +944,11 @@ export function AddSubplanSheet({
             <>
               <h2 className="wz-title" tabIndex={-1}>Últimos detalles</h2>
               <WizardSummary items={summary} />
-              {!isEditing && (
+              {!isEditing && !noDay && (
                 <WhoGoes
                   people={people}
                   value={whoGoesValue}
-                  onChange={(ids) => setParticipantes(ids.length === allIds.length ? null : ids)}
+                  onChange={pickWho}
                   meId={user?.id}
                   meNote="Creas la actividad"
                   status={peopleStatus}
@@ -829,7 +956,7 @@ export function AddSubplanSheet({
                   activityTitle={titulo.trim() || undefined}
                 />
               )}
-              {isEditing && initialSubplan && user && peopleStatus === "ready" && (
+              {isEditing && !noDay && initialSubplan && user && peopleStatus === "ready" && (
                 <ParticipantsSection
                   people={people}
                   going={goingNow}
@@ -846,7 +973,15 @@ export function AddSubplanSheet({
                   onRemove={isAdmin ? (id) => void changeParticipants("remove", [id]) : undefined}
                 />
               )}
-              {solapesVisibles.length > 0 && <OverlapNotice className="mt-3" conflicts={solapesVisibles} people={people} meId={user?.id} />}
+              {!noDay && solapesVisibles.length > 0 && <OverlapNotice className="mt-3" conflicts={solapesVisibles} people={people} meId={user?.id} />}
+              {noDay && (
+                <>
+                  <WizardSection title="Enlace" optional />
+                  <div className="wz-fld">
+                    <input aria-label="Enlace" type="url" inputMode="url" value={enlace} onChange={(e) => setEnlace(e.target.value)} placeholder="https://" />
+                  </div>
+                </>
+              )}
               <WizardSection title="Descripción" optional />
               <div className="wz-fld">
                 <textarea
@@ -855,7 +990,7 @@ export function AddSubplanSheet({
                   placeholder="Ej.: reservar mesa"
                 />
               </div>
-              {hayActividadEseDia && (
+              {!noDay && hayActividadEseDia && (
                 <>
                   <WizardSection title="¿Cómo llegáis?" optional="opcional · toca otra vez para quitarlo" id="wz-llegada" />
                   <div role="radiogroup" aria-labelledby="wz-llegada" className="wz-chips">
@@ -870,6 +1005,8 @@ export function AddSubplanSheet({
                   </div>
                 </>
               )}
+              {!noDay && (
+              <>
               <WizardSection title="Así queda en el itinerario" />
               <div className="wz-prev">
                 <div className="wz-tm mb-2">{fechaFin ? cap(rango(fecha, fechaFin)) : fechaLarga} · Día {planDays.indexOf(fecha) + 1}</div>
@@ -889,6 +1026,8 @@ export function AddSubplanSheet({
                   </div>
                 </div>
               </div>
+              </>
+              )}
             </>
           )}
         </fieldset>
@@ -903,6 +1042,15 @@ export function AddSubplanSheet({
         onDiscard={() => { setDiscardOpen(false); requestClose(); }}
       />
       <DiscardChangesDialog
+        open={moveOpen}
+        title="Pasar a Sin fecha"
+        message={moveWarning}
+        confirmLabel="Pasar"
+        tone="primary"
+        onCancel={() => setMoveOpen(false)}
+        onDiscard={() => { setMoveOpen(false); if (tipo) void saveWithoutDay(tipo); }}
+      />
+      <DiscardChangesDialog
         open={deleteOpen}
         title="Eliminar actividad"
         message={`Se quitará "${initialSubplan?.titulo ?? ""}" del plan para todos los participantes.`}
@@ -910,7 +1058,7 @@ export function AddSubplanSheet({
         onCancel={() => setDeleteOpen(false)}
         onDiscard={() => void handleDelete()}
       >
-        {gastosCount > 0 && (
+        {gastosCount > 0 && canDeleteExpenses && (
           <label className="mt-4 flex cursor-pointer items-start gap-3 text-[14px] leading-snug text-app">
             <input
               type="checkbox"

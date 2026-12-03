@@ -12,6 +12,8 @@ type DiscardChangesDialogProps = {
   children?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
+  /** "primary" when confirming destroys nothing. */
+  tone?: "danger" | "primary";
   onCancel: () => void;
   onDiscard: () => void;
 };
@@ -23,6 +25,7 @@ export function DiscardChangesDialog({
   confirmLabel = "Descartar",
   cancelLabel = "Cancelar",
   children,
+  tone = "danger",
   onCancel,
   onDiscard,
 }: DiscardChangesDialogProps) {
@@ -58,7 +61,7 @@ export function DiscardChangesDialog({
           <button
             type="button"
             onClick={onDiscard}
-            className="flex-1 rounded-full bg-[var(--error,#dc2626)] py-[10px] text-[14px] font-[700] text-white transition-opacity hover:opacity-90"
+            className={`flex-1 rounded-full py-[10px] text-[14px] font-[700] transition-opacity hover:opacity-90 ${tone === "primary" ? "bg-primary-token text-contrast-token" : "bg-[var(--error,#dc2626)] text-white"}`}
           >
             {confirmLabel}
           </button>
