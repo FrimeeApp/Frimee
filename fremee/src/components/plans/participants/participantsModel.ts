@@ -88,3 +88,39 @@ export function canEditParticipant(targetId: string, meId: string | null | undef
   if (!meId) return false;
   return targetId === meId || isAdmin;
 }
+
+// ── Vista «Solo lo mío» del itinerario (tableros vm-*) ───────────────────────────────────
+
+export type ItineraryView = "grupo" | "mio";
+/** «mine»: voy. «pending»: abierta sin responder y sin empezar (se queda a la vista). «group»: el resto. */
+export type ViewKind = "mine" | "pending" | "group";
+
+export function viewKind(sub: WithParticipants & { inicio_at: string }, meId: string, now: Date = new Date()): ViewKind {
+  if (goesMe(sub, meId)) return "mine";
+  const pending = sub.participantes_modo === "abierta" && !saidNo(sub.participantes, meId) && new Date(sub.inicio_at) > now;
+  return pending ? "pending" : "group";
+}
+
+/** El selector solo tiene sentido si en el plan hay algo a lo que no voy. */
+export function hasSomethingNotMine(rows: WithParticipants[], meId: string | null | undefined): boolean {
+  return Boolean(meId) && rows.some((r) => !goesMe(r, meId!));
+}
+
+/**
+ * Para cada actividad mía, la mía anterior ese día. `sameAsGroup`: es también la inmediatamente anterior del grupo,
+ * así que el trayecto guardado vale; si no, hay que calcularlo aparte (y no guardarlo).
+ * `dayRows`: todas las actividades del día, en orden.
+ */
+export function myPreviousStops<T extends WithParticipants & { id: number }>(
+  dayRows: T[],
+  meId: string,
+): Map<number, { from: T; sameAsGroup: boolean }> {
+  const out = new Map<number, { from: T; sameAsGroup: boolean }>();
+  let last = -1;
+  dayRows.forEach((row, i) => {
+    if (!goesMe(row, meId)) return;
+    if (last >= 0) out.set(row.id, { from: dayRows[last], sameAsGroup: last === i - 1 });
+    last = i;
+  });
+  return out;
+}

@@ -1,13 +1,17 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { SubplanRow } from "@/services/api/endpoints/subplanes.endpoint";
 import { formatMoney } from "@/lib/formatters";
 import { DayTimeline } from "./DayTimeline";
 import { useAuth } from "@/providers/AuthProvider";
 import { usePlanPeople } from "@/components/plans/participants/usePlanPeople";
+import { goesMe, myPreviousStops, type ItineraryView } from "@/components/plans/participants/participantsModel";
+import type { LegRequest } from "@/hooks/useComputeMissingLegs";
+import { TIPOS_TRANSPORTE } from "@/services/api/endpoints/subplanes.endpoint";
+import { useMyLegs } from "./useMyLegs";
 import {
-  dayCountText, dayLabel, dayRangeLabel, foldText, pastText,
+  dayCountText, dayDetailText, dayLabel, dayRangeLabel, foldText, pastText,
   type Entry, type ItineraryDay, type ItineraryModel,
 } from "./itineraryModel";
 import {
@@ -32,6 +36,10 @@ type Props = {
   onJoin?: (row: SubplanRow) => Promise<void> | void;
   onAdd: (dateKey?: string) => void;
   onOpenAlbum: () => void;
+  /** «Solo lo mío»: `model` llega ya filtrado. */
+  view: ItineraryView;
+  onDecline: (row: SubplanRow) => Promise<void> | void;
+  onShowGroup: () => void;
 };
 
 export const itineraryDayId = (key: string) => `itinerario-dia-${key}`;
@@ -46,6 +54,42 @@ export function Itinerary(props: Props) {
   // Folded runs the user unfolded («3 días libres», «Hechos»).
   const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set());
   const editable = !finished && canEdit;
+  const meId = user?.id;
+  const view: ItineraryView = meId ? props.view : "grupo";
+
+  // «Solo lo mío»: mi actividad anterior a cada una, mirando el día entero.
+  const myPrevious = useMemo(() => {
+    const out = new Map<string, Map<number, { from: SubplanRow; sameAsGroup: boolean }>>();
+    if (view !== "mio" || !meId) return out;
+    for (const day of model.days.values()) {
+      const all = [...day.starts, ...day.groupOnly].sort((a, b) => a.inicio_at.localeCompare(b.inicio_at) || a.orden - b.orden);
+      out.set(day.key, myPreviousStops(all, meId));
+    }
+    return out;
+  }, [model, view, meId]);
+  const legRequests = useMemo(() => {
+    const legs: LegRequest[] = [];
+    for (const key of openDays) {
+      for (const dest of model.days.get(key)?.starts ?? []) {
+        const prev = myPrevious.get(key)?.get(dest.id);
+        const mode = dest.transporte_llegada;
+        if (!prev || prev.sameAsGroup || !mode || dest.ubicacion_lat == null || dest.ubicacion_lng == null) continue;
+        const f = prev.from;
+        const atEnd = TIPOS_TRANSPORTE.includes(f.tipo) && f.ubicacion_fin_lat != null && f.ubicacion_fin_lng != null;
+        const lat = atEnd ? f.ubicacion_fin_lat : f.ubicacion_lat;
+        const lng = atEnd ? f.ubicacion_fin_lng : f.ubicacion_lng;
+        if (lat == null || lng == null) continue;
+        const to = { lat: dest.ubicacion_lat, lng: dest.ubicacion_lng };
+        legs.push({ destId: dest.id, key: [dest.id, mode, `${lat},${lng}`, `${to.lat},${to.lng}`].join("|"), from: { lat, lng }, to, mode });
+      }
+    }
+    return legs;
+  }, [model, myPrevious, openDays]);
+  const myLegs = useMyLegs(legRequests);
+
+  // Para «No vas a ninguna actividad»: lo que hay en el plan y lo mío.
+  const allStarts = [...model.days.values()].flatMap((d) => [...d.starts, ...d.groupOnly]);
+  const myCount = meId ? allStarts.filter((r) => goesMe(r, meId)).length : 0;
 
   const timeline = (day: ItineraryDay, readOnly: boolean) => (
     <DayTimeline
@@ -67,7 +111,24 @@ export function Itinerary(props: Props) {
       onTransporteChange={props.onTransporteChange}
       onEdit={onEdit}
       onAdd={() => onAdd(day.key)}
+      view={view}
+      groupOnly={day.groupOnly}
+      myPrevious={myPrevious.get(day.key)}
+      myLegs={myLegs}
+      onDecline={props.onDecline}
     />
+  );
+
+  const nothingMine = view === "mio" && myCount === 0 && allStarts.length > 0 && (
+    <div className="mb-[var(--space-6)] flex flex-col items-center gap-[var(--space-1)] py-[var(--space-6)] text-center">
+      <p className="text-body font-[var(--fw-semibold)] text-app">No vas a ninguna actividad</p>
+      <p className="text-body-sm text-muted">
+        El grupo tiene {allStarts.length} en {model.keys.length} {model.keys.length === 1 ? "día" : "días"}.
+      </p>
+      <button type="button" onClick={props.onShowGroup} className="min-h-[44px] px-[var(--space-4)] text-body-sm font-[var(--fw-semibold)] text-primary-token">
+        Ver todo el grupo
+      </button>
+    </div>
   );
 
   const bands = (day: ItineraryDay, readOnly: boolean) =>
@@ -80,11 +141,11 @@ export function Itinerary(props: Props) {
     );
 
   if (finished) {
-    const shown = model.keys.map((k) => model.days.get(k)!).filter((d) => d.starts.length > 0 || d.bands.length > 0);
+    const shown = model.keys.map((k) => model.days.get(k)!).filter((d) => d.starts.length > 0 || d.bands.length > 0 || d.groupOnly.length > 0);
     const activities = model.keys.reduce((n, k) => n + model.days.get(k)!.starts.length, 0);
     const stats = [
       { value: String(model.keys.length), label: model.keys.length === 1 ? "día" : "días" },
-      { value: String(activities), label: activities === 1 ? "actividad" : "actividades" },
+      { value: String(activities), label: `${activities === 1 ? "actividad" : "actividades"}${view === "mio" ? (activities === 1 ? " tuya" : " tuyas") : ""}` },
       ...(props.expenseTotal.count > 0
         ? [{ value: formatMoney(props.expenseTotal.total, props.expenseTotal.currency), label: "en gastos" }]
         : []),
@@ -92,6 +153,7 @@ export function Itinerary(props: Props) {
     return (
       <div>
         <TripSummary stats={stats} />
+        {nothingMine}
         {shown.length === 0 && <p className="py-[var(--space-8)] text-center text-body-sm text-muted">Este plan no tuvo actividades.</p>}
         <div className="flex flex-col">
           {shown.map((day) => {
@@ -101,7 +163,13 @@ export function Itinerary(props: Props) {
                 <FinishedDayRow
                   number={day.number}
                   title={dayLabel(day.key)}
-                  detail={`Día ${day.number} · ${dayCountText(day)}`}
+                  detail={view === "mio"
+                    ? [
+                        `Día ${day.number}`,
+                        day.starts.length ? `${day.starts.length} ${day.starts.length === 1 ? "tuya" : "tuyas"}` : "nada tuyo",
+                        ...(day.groupOnly.length ? [`${day.groupOnly.length} del grupo`] : []),
+                      ].join(" · ")
+                    : `Día ${day.number} · ${dayCountText(day)}`}
                   expanded={open}
                   onToggle={() => onToggleDay(day.key)}
                 />
@@ -139,10 +207,10 @@ export function Itinerary(props: Props) {
   }
 
   const renderDay = (day: ItineraryDay): ReactNode => {
-    const empty = day.starts.length === 0 && day.bands.length === 0;
+    const empty = day.starts.length === 0 && day.bands.length === 0 && day.groupOnly.length === 0;
     const open = openDays.has(day.key);
     const expense = dayExpenses.get(day.key);
-    const detail = [`Día ${day.number}`, dayCountText(day), ...(expense ? [formatMoney(expense.total, expense.currency)] : [])].join(" · ");
+    const detail = [dayDetailText(day, view, meId ?? ""), ...(expense ? [formatMoney(expense.total, expense.currency)] : [])].join(" · ");
     const title = dayLabel(day.key);
     return (
       <div key={day.key} id={itineraryDayId(day.key)} className={`${open && !empty ? "mb-[var(--space-6)]" : "mb-[var(--space-4)]"} last:mb-0`}>
@@ -187,7 +255,7 @@ export function Itinerary(props: Props) {
       </div>
     );
     if (entry.kind === "past") {
-      const { title, detail } = pastText(entry);
+      const { title, detail } = pastText(entry, view);
       return wrap(<FoldRow title={title} detail={detail} pill={<DonePill label="Hechos" />} onExpand={unfold} />);
     }
     const { title, detail } = foldText(entry);
@@ -202,5 +270,11 @@ export function Itinerary(props: Props) {
     );
   };
 
-  return <>{model.entries.map(renderEntry)}</>;
+  return (
+    <>
+      <p role="status" className="sr-only">{view === "mio" ? `Solo lo tuyo: ${myCount} ${myCount === 1 ? "actividad" : "actividades"}` : ""}</p>
+      {nothingMine}
+      {model.entries.map(renderEntry)}
+    </>
+  );
 }

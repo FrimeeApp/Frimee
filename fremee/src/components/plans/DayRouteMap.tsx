@@ -12,7 +12,8 @@ import { createBrowserSupabaseClient } from "@/services/supabase/client";
 import { buildInternalApiUrl } from "@/config/external";
 import { formatCompactRouteDistance, formatCompactRouteDuration } from "@/lib/route-formatters";
 import RouteMapLoader from "@/components/plans/RouteMapLoader";
-import { connectionEdges, goesMe } from "@/components/plans/participants/participantsModel";
+import { connectionEdges, goesMe, type ItineraryView } from "@/components/plans/participants/participantsModel";
+import { NoStops } from "@/components/plans/itinerary/view";
 import { useAuth } from "@/providers/AuthProvider";
 
 type Props = {
@@ -26,6 +27,9 @@ type Props = {
   loaderVariant?: "embedded" | "fullscreen";
   heightClassName?: string;
   containerClassName?: string;
+  /** «Solo lo mío»: solo mis paradas, numeradas desde 1, y los trayectos entre ellas. */
+  view?: ItineraryView;
+  onShowGroup?: () => void;
 };
 
 type Coord = { lat: number; lng: number };
@@ -326,8 +330,11 @@ export default function DayRouteMap({
   loaderVariant = "embedded",
   heightClassName = "h-[300px] md:h-[240px]",
   containerClassName = "",
+  view = "grupo",
+  onShowGroup,
 }: Props) {
   const meId = useAuth().user?.id;
+  const mineView = view === "mio" && Boolean(meId);
   const mapRef = useRef<HTMLDivElement>(null);
   const fallbackMapRef = useRef<HTMLDivElement>(null);
   const renderGenRef = useRef(0);
@@ -350,10 +357,12 @@ export default function DayRouteMap({
     subplanIdx: number;
     isDestination?: boolean;
     coords?: Coord | null;
+    /** Posición entre todas las paradas del día: el trayecto guardado solo vale entre dos seguidas. */
+    allIdx: number;
   };
 
   const points: Point[] = useMemo(() => {
-    const nextPoints: Point[] = [];
+    const nextPoints: Omit<Point, "allIdx">[] = [];
     daySubplanes.forEach((s, i) => {
       nextPoints.push({
         name: s.ubicacion_nombre,
@@ -371,8 +380,10 @@ export default function DayRouteMap({
         });
       }
     });
-    return nextPoints;
-  }, [daySubplanes]);
+    return nextPoints
+      .map((p, allIdx) => ({ ...p, allIdx }))
+      .filter((p) => !mineView || goesMe(daySubplanes[p.subplanIdx], meId!));
+  }, [daySubplanes, mineView, meId]);
 
   // What the map shows. The saved polyline is left out on purpose: when this map (or the
   // itinerary) computes a leg and the plan stores it, the map must not rebuild itself.
@@ -401,8 +412,8 @@ export default function DayRouteMap({
       ].join(":"))
       .join(";");
 
-    return `${selectedDate}|${ubicacionNombre ?? ""}|${meId ?? ""}|${pointKey}|${routeKey}`;
-  }, [daySubplanes, points, selectedDate, ubicacionNombre]);
+    return `${view}|${selectedDate}|${ubicacionNombre ?? ""}|${meId ?? ""}|${pointKey}|${routeKey}`;
+  }, [daySubplanes, points, selectedDate, ubicacionNombre, view, meId]);
 
   const mapAlreadyRendered = points.length < 2
     ? renderedFallbackMapKeys.has(mapRenderKey)
@@ -574,7 +585,7 @@ export default function DayRouteMap({
       // Trayectos: cada persona hace su recorrido. Si a la actividad siguiente llegan personas de dos actividades distintas
       // (unas de una, otras de otra), se dibuja el trayecto desde cada una; entre actividades sin nadie en común, ninguno.
       const stopSubs = points.map((p) => daySubplanes[p.subplanIdx]);
-      const drawEdges: [number, number][] = stopSubs.every((x): x is SubplanRow => Boolean(x))
+      const drawEdges: [number, number][] = !mineView && stopSubs.every((x): x is SubplanRow => Boolean(x))
         ? connectionEdges(stopSubs)
         : points.slice(0, -1).map((_, k) => [k, k + 1] as [number, number]);
       // Mi recorrido: los trayectos que haces tú (solo entre paradas tuyas, sin saltarte ninguna). El resto, en gris.
@@ -583,7 +594,7 @@ export default function DayRouteMap({
       // Mi recorrido es seguir mis paradas en orden: cada una con la siguiente mía.
       const myEdges = new Set<string>(myStopIdx.slice(0, -1).map((k, n) => `${k}>${myStopIdx[n + 1]}`));
       for (const [i, j] of drawEdges) {
-        const consecutive = j === i + 1;
+        const consecutive = points[j].allIdx === points[i].allIdx + 1;
         const edgeMine = !meId || myEdges.has(`${i}>${j}`);
         const from = coords[i];
         const to = coords[j];
@@ -709,12 +720,25 @@ export default function DayRouteMap({
   // Redraw only when what the map shows changes (mapRenderKey), not on every new subplanes
   // array: a realtime reload or a saved leg used to rebuild the whole map.
   const renderRef = useRef<() => Promise<void>>(async () => {});
+  const nothingMine = mineView && points.length === 0;
   useEffect(() => {
-    renderRef.current = points.length < 2 ? renderFallbackMap : renderMap;
+    renderRef.current = nothingMine
+      ? async () => { renderGenRef.current++; setError(null); setLoading(false); }
+      : points.length < 2 ? renderFallbackMap : renderMap;
   });
   useEffect(() => {
     void renderRef.current();
   }, [mapRenderKey]);
+
+  if (nothingMine) {
+    return (
+      <NoStops
+        wholePlan={!subplanes.some((s) => goesMe(s, meId!))}
+        onShowGroup={onShowGroup}
+        className={loaderVariant === "fullscreen" ? "h-full" : "h-[300px] md:h-[240px]"}
+      />
+    );
+  }
 
   if (points.length < 2) {
     return (
