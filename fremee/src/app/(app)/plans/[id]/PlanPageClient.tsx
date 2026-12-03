@@ -205,7 +205,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
   // Any member adds activities and expenses; editing the plan and inviting stay with the admins.
   const canAdd = isAdmin || membershipChecked;
   // What the plan's permissions leave to members. The database enforces it; here the buttons hide.
-  const { permissions, reload: reloadPermissions } = usePlanPermissions(Number(id));
+  const { permissions, reload: reloadPermissions, status: permissionsStatus } = usePlanPermissions(Number(id));
   const may = planCan(permissions, isAdmin, user?.id ?? "");
   const canCreate = canAdd && may.create;
   const canEditPlan = canAdd && may.edit;
@@ -742,8 +742,10 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
   const invitarHandledRef = useRef(false);
   useEffect(() => {
     if (invitarHandledRef.current || searchParams.get("invitar") !== "1" || !plan) return;
+    // A member only knows whether they can invite once the plan's settings are in.
+    if (!isAdmin && permissionsStatus === "loading") return;
     invitarHandledRef.current = true;
-    if (!isPast && isAdmin) void openInviteModal();
+    if (!isPast && may.invite) void openInviteModal();
     const nextParams = new URLSearchParams(searchParams.toString());
     nextParams.delete("invitar");
     const nextQuery = nextParams.toString();
@@ -1190,7 +1192,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     canEdit: !isPast && (canCreate || canExpense),
     canActivity: canCreate,
     canExpense,
-    canInvite: !isPast && isAdmin,
+    canInvite: !isPast && may.invite,
     onActividad: () => { setActiveTab("itinerario"); openCreateSubplan(); },
     onGasto: () => { setActiveTab("gastos"); setShowAddGastoSheet(true); },
     onInvitar: () => { void openInviteModal(); },
@@ -1335,7 +1337,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                     <span className="hidden min-[390px]:inline">Publicar</span>
                   </button>
                 )}
-                {!isPast && isAdmin && (
+                {!isPast && may.invite && (
                   <button
                     type="button"
                     aria-label="Agregar amigos"

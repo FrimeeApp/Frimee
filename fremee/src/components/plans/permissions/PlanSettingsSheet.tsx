@@ -146,7 +146,7 @@ export function PlanSettingsSheet({ planId, planName, meId, frimeeChatId, onClos
                   <span className="block text-body font-[var(--fw-semibold)] text-app">Solo los admins organizan</span>
                   {count > 0 && !master && <span className="block text-[13px] text-muted">{count} de {MASTER_KEYS.length} en «Solo admins»</span>}
                 </span>
-                <Switch checked={master} disabled={masterBusy} label="Solo los admins organizan" onChange={(on) => void apply({ ...(on ? ADMINS_ONLY : OPEN) })} />
+                <Switch checked={master} disabled={masterBusy} label="Solo los admins organizan" onChange={(on) => void apply(Object.fromEntries(MASTER_KEYS.map((k) => [k, (on ? ADMINS_ONLY : OPEN)[k]])))} />
               </div>
 
               <div className="mt-3 rounded-lg border border-app bg-surface">

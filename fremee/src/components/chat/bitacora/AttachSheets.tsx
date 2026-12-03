@@ -194,11 +194,11 @@ export function InvitePlanSheet({
 
   useEffect(() => {
     let cancelled = false;
-    fetchUserRelatedPlans({ userId: currentUserId, limit: 100 })
-      .then((rows) => {
+    Promise.all([fetchUserRelatedPlans({ userId: currentUserId, limit: 100 }), fetchBlockedPlans(currentUserId)])
+      .then(([rows, blocked]) => {
         if (cancelled) return;
         setPlans(rows
-          .filter((p) => p.join_code && !isPlanFinished(p.fin_at))
+          .filter((p) => p.join_code && !isPlanFinished(p.fin_at) && !blocked.invite.has(p.id))
           .sort((a, b) => a.inicio_at.localeCompare(b.inicio_at)));
       })
       .catch((e) => { console.error("[chat] Error cargando planes:", errMsg(e)); if (!cancelled) setError("No se pudieron cargar tus planes. Inténtalo de nuevo."); });

@@ -4,19 +4,20 @@ export type PlanPermissions = {
   editar: "todos" | "admins";
   borrar: "creador" | "admins";
   gastos: "todos" | "admins";
+  invitar: "todos" | "admins";
 };
 
 export type PermissionKey = keyof PlanPermissions;
 
-export const OPEN: PlanPermissions = { crear: "todos", editar: "todos", borrar: "creador", gastos: "todos" };
-export const ADMINS_ONLY: PlanPermissions = { crear: "admins", editar: "admins", borrar: "admins", gastos: "admins" };
+export const OPEN: PlanPermissions = { crear: "todos", editar: "todos", borrar: "creador", gastos: "todos", invitar: "admins" };
+export const ADMINS_ONLY: PlanPermissions = { crear: "admins", editar: "admins", borrar: "admins", gastos: "admins", invitar: "admins" };
 
 /*
  * «Ajustes del plan»: one line per setting. `enabled` says whether it works yet; the others stay hidden until they
  * are programmed. Later (no redesign needed): approving who joins by link, the invite link, who edits the plan,
  * who uploads photos.
  */
-export type SettingKey = PermissionKey | "invitar" | "nuevas" | "propuestas" | "tareas" | "frimee";
+export type SettingKey = PermissionKey | "nuevas" | "propuestas" | "tareas" | "frimee";
 export type SettingBlock = "Gente" | "Plan y actividades" | "Dinero" | "Propuestas" | "Extras";
 
 export type SettingDef = {
@@ -39,7 +40,7 @@ const OFF = { value: "no", label: "Desactivado" };
 const ON = { value: "si", label: "Activado" };
 
 export const SETTINGS: SettingDef[] = [
-  { key: "invitar", block: "Gente", label: "Quién invita", options: [ADMINS, ALL], kind: "menu", enabled: false },
+  { key: "invitar", block: "Gente", label: "Quién invita", options: [ADMINS, ALL], kind: "menu", enabled: true },
   { key: "crear", block: "Plan y actividades", label: "Añadir actividades e ideas", options: [ALL, ADMINS], kind: "menu", master: true, enabled: true },
   { key: "editar", block: "Plan y actividades", label: "Editar y poner o quitar día", options: [ALL, ADMINS], kind: "menu", master: true, enabled: true },
   { key: "borrar", block: "Plan y actividades", label: "Borrar actividades e ideas", options: [{ value: "creador", label: "Quien lo creó y admins" }, ADMINS], kind: "menu", master: true, enabled: true },
@@ -69,6 +70,7 @@ export function planCan(p: PlanPermissions, isAdmin: boolean, meId: string) {
     create: isAdmin || p.crear !== "admins",
     edit: isAdmin || p.editar !== "admins",
     expense: isAdmin || p.gastos !== "admins",
+    invite: isAdmin || p.invitar === "todos",
     delete: (creatorId: string | null | undefined) => isAdmin || (p.borrar !== "admins" && Boolean(meId) && creatorId === meId),
   };
 }
@@ -83,18 +85,20 @@ export function adminNames(admins: { id: string; nombre: string }[], meId: strin
   return `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
 }
 
-/** Plans where I can't add activities or expenses: they are not offered where you pick a plan. */
-export type BlockedPlans = { create: ReadonlySet<number>; expense: ReadonlySet<number> };
+/** Plans where I can't add activities, add expenses or invite: they are not offered where you pick a plan. */
+export type BlockedPlans = { create: ReadonlySet<number>; expense: ReadonlySet<number>; invite: ReadonlySet<number> };
 
-export const NOTHING_BLOCKED: BlockedPlans = { create: new Set(), expense: new Set() };
+export const NOTHING_BLOCKED: BlockedPlans = { create: new Set(), expense: new Set(), invite: new Set() };
 
 export function blockedPlans(rows: { planId: number; isAdmin: boolean; permissions: Partial<PlanPermissions> | null }[]): BlockedPlans {
   const create = new Set<number>();
   const expense = new Set<number>();
+  const invite = new Set<number>();
   for (const row of rows) {
     const may = planCan({ ...OPEN, ...row.permissions }, row.isAdmin, "");
     if (!may.create) create.add(row.planId);
     if (!may.expense) expense.add(row.planId);
+    if (!may.invite) invite.add(row.planId);
   }
-  return { create, expense };
+  return { create, expense, invite };
 }

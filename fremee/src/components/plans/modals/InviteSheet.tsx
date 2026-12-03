@@ -13,6 +13,7 @@ import { createRealtimeTopic } from "@/lib/realtime";
 import { getWebAppUrl } from "@/config/external";
 import {
   cancelInvite,
+  fetchCancellableInvites,
   fetchInviteList,
   formatPlanCode,
   inviteGroup,
@@ -98,6 +99,15 @@ export default function InviteSheet({ planId, planTitle, planDates, members, cur
 
   // Live estado per person: what the server says, updated by Realtime and by our own sends.
   const [estados, setEstados] = useState<Record<string, InviteEstado>>({});
+  // Whose invitation I can take back. If it can't be read, only the ones sent from here.
+  const [cancellable, setCancellable] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    let cancelled = false;
+    fetchCancellableInvites(planId)
+      .then((ids) => { if (!cancelled) setCancellable((c) => new Set([...c, ...ids])); })
+      .catch((e) => console.error("[invitar] No se pudo saber qué invitaciones puedes cancelar:", e));
+    return () => { cancelled = true; };
+  }, [planId]);
 
   const load = useCallback(async () => {
     setLoadError(false);
@@ -199,6 +209,7 @@ export default function InviteSheet({ planId, planTitle, planDates, members, cur
       const sent = await invitePeople(planId, [id]);
       if (!sent.includes(id)) throw new Error("not sent");
       setEstados((e) => ({ ...e, [id]: "pendiente" }));
+      setCancellable((c) => new Set([...c, id]));
       setRows((r) => { const n = { ...r }; delete n[id]; return n; });
     } catch {
       setRows((r) => ({ ...r, [id]: "error" }));
@@ -224,6 +235,7 @@ export default function InviteSheet({ planId, planTitle, planDates, members, cur
         for (const id of sent) n[id] = "pendiente";
         return n;
       });
+      setCancellable((c) => new Set([...c, ...sent]));
       setGroupRows((r) => { const n = { ...r }; delete n[g.chat_id]; return n; });
     } catch {
       setGroupRows((r) => ({ ...r, [g.chat_id]: "error" }));
@@ -248,7 +260,11 @@ export default function InviteSheet({ planId, planTitle, planDates, members, cur
             </span>
           )}
         </span>
-        {sent ? (
+        {sent && !cancellable.has(f.id) ? (
+          <span className={`${ROW_BTN} border-transparent text-muted`}>
+            <Check className="size-[16px]" aria-hidden />Enviada
+          </span>
+        ) : sent ? (
           <button
             type="button"
             aria-label={`Invitación enviada a ${f.nombre}. Opciones`}

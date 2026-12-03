@@ -57,6 +57,14 @@ export async function cancelInvite(planId: number, userId: string): Promise<bool
   return Boolean(data);
 }
 
+/** Pending invitations I can cancel: all of them as an admin, otherwise the ones I sent. */
+export async function fetchCancellableInvites(planId: number): Promise<string[]> {
+  const supabase = createBrowserSupabaseClient();
+  const { data, error } = await supabase.rpc("fn_plan_invitaciones_cancelables", { p_plan_id: planId });
+  if (error) throw rpcError(error, "Error cargando las invitaciones");
+  return (data ?? []) as string[];
+}
+
 /** «7Q4KXM9P» → «7Q4K-XM9P» (easier to read out loud). */
 export function formatPlanCode(codigo: string) {
   return codigo.length === 8 ? `${codigo.slice(0, 4)}-${codigo.slice(4)}` : codigo;
