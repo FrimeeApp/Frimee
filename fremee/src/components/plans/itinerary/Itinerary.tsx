@@ -4,6 +4,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { SubplanRow } from "@/services/api/endpoints/subplanes.endpoint";
 import { formatMoney } from "@/lib/formatters";
 import { DayTimeline } from "./DayTimeline";
+import { UntimedBlock } from "./UntimedBlock";
+import { DayDropZone } from "./DayDropZone";
 import { useAuth } from "@/providers/AuthProvider";
 import { usePlanPeople } from "@/components/plans/participants/usePlanPeople";
 import { goesMe, myPreviousStops, type ItineraryView } from "@/components/plans/participants/participantsModel";
@@ -11,7 +13,7 @@ import type { LegRequest } from "@/hooks/useComputeMissingLegs";
 import { TIPOS_TRANSPORTE } from "@/services/api/endpoints/subplanes.endpoint";
 import { useMyLegs } from "./useMyLegs";
 import {
-  dayCountText, dayDetailText, dayLabel, dayRangeLabel, foldText, pastText,
+  dayCountText, dayDetailText, dayLabel, dayRangeLabel, foldText, isUntimed, pastText,
   type Entry, type ItineraryDay, type ItineraryModel,
 } from "./itineraryModel";
 import {
@@ -22,7 +24,10 @@ type Props = {
   planId: number;
   model: ItineraryModel;
   finished: boolean;
+  /** Open, edit and give a day or an hour. */
   canEdit: boolean;
+  /** Add activities. */
+  canCreate: boolean;
   openDays: Set<string>;
   onToggleDay: (key: string) => void;
   onOpenDays: (keys: string[]) => void;
@@ -32,6 +37,10 @@ type Props = {
   onEditTransporte: (subplanId: number | null) => void;
   onTransporteChange: (subplanId: number, transporte: string | null) => void;
   onEdit: (row: SubplanRow) => void;
+  /** «Ponerle hora» on an activity that has a day but no hour. */
+  onSetTime: (row: SubplanRow) => void;
+  /** Desktop: an idea of «Sin fecha» dropped on a day. */
+  onDropIdea?: (ideaId: number, dayKey: string) => void;
   /** Apuntarte a una actividad desde el itinerario. */
   onJoin?: (row: SubplanRow) => Promise<void> | void;
   onAdd: (dateKey?: string) => void;
@@ -46,14 +55,14 @@ export const itineraryDayId = (key: string) => `itinerario-dia-${key}`;
 
 /** The plan's itinerary (it-* boards): days, folded runs, the trip in progress and the finished trip. */
 export function Itinerary(props: Props) {
-  const { model, finished, canEdit, openDays, onToggleDay, onOpenDays, dayExpenses, onEdit, onAdd } = props;
+  const { model, finished, canEdit, canCreate, openDays, onToggleDay, onOpenDays, dayExpenses, onEdit, onAdd } = props;
   const now = useNow(model.during);
   // Quién va a cada actividad: los miembros del plan y yo.
   const { people } = usePlanPeople(props.planId);
   const { user } = useAuth();
   // Folded runs the user unfolded («3 días libres», «Hechos»).
   const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set());
-  const editable = !finished && canEdit;
+  const editable = !finished && canCreate;
   const meId = user?.id;
   const view: ItineraryView = meId ? props.view : "grupo";
 
@@ -62,7 +71,7 @@ export function Itinerary(props: Props) {
     const out = new Map<string, Map<number, { from: SubplanRow; sameAsGroup: boolean }>>();
     if (view !== "mio" || !meId) return out;
     for (const day of model.days.values()) {
-      const all = [...day.starts, ...day.groupOnly].sort((a, b) => a.inicio_at.localeCompare(b.inicio_at) || a.orden - b.orden);
+      const all = [...day.starts, ...day.groupOnly.filter((r) => !isUntimed(r))].sort((a, b) => a.inicio_at.localeCompare(b.inicio_at) || a.orden - b.orden);
       out.set(day.key, myPreviousStops(all, meId));
     }
     return out;
@@ -88,15 +97,17 @@ export function Itinerary(props: Props) {
   const myLegs = useMyLegs(legRequests);
 
   // Para «No vas a ninguna actividad»: lo que hay en el plan y lo mío.
-  const allStarts = [...model.days.values()].flatMap((d) => [...d.starts, ...d.groupOnly]);
+  const allStarts = [...model.days.values()].flatMap((d) => [...d.starts, ...d.untimed, ...d.groupOnly]);
   const myCount = meId ? allStarts.filter((r) => goesMe(r, meId)).length : 0;
 
   const timeline = (day: ItineraryDay, readOnly: boolean) => (
+    <>
     <DayTimeline
       items={day.starts}
       spans={model.spans}
       readOnly={readOnly}
       canEdit={canEdit}
+      canCreate={canCreate}
       // «Hecho» on each activity only today; a finished day says it once, on its header (ticks stay).
       live={day.today}
       pastDay={day.past}
@@ -116,7 +127,16 @@ export function Itinerary(props: Props) {
       myPrevious={myPrevious.get(day.key)}
       myLegs={myLegs}
       onDecline={props.onDecline}
+      hasUntimed={day.untimed.length > 0}
     />
+    <UntimedBlock
+      rows={day.untimed}
+      people={people}
+      meId={meId}
+      onOpen={!readOnly && canEdit ? onEdit : undefined}
+      onSetTime={!readOnly && canEdit ? props.onSetTime : undefined}
+    />
+    </>
   );
 
   const nothingMine = view === "mio" && myCount === 0 && allStarts.length > 0 && (
@@ -141,8 +161,8 @@ export function Itinerary(props: Props) {
     );
 
   if (finished) {
-    const shown = model.keys.map((k) => model.days.get(k)!).filter((d) => d.starts.length > 0 || d.bands.length > 0 || d.groupOnly.length > 0);
-    const activities = model.keys.reduce((n, k) => n + model.days.get(k)!.starts.length, 0);
+    const shown = model.keys.map((k) => model.days.get(k)!).filter((d) => d.starts.length > 0 || d.untimed.length > 0 || d.bands.length > 0 || d.groupOnly.length > 0);
+    const activities = model.keys.reduce((n, k) => n + model.days.get(k)!.starts.length + model.days.get(k)!.untimed.length, 0);
     const stats = [
       { value: String(model.keys.length), label: model.keys.length === 1 ? "día" : "días" },
       { value: String(activities), label: `${activities === 1 ? "actividad" : "actividades"}${view === "mio" ? (activities === 1 ? " tuya" : " tuyas") : ""}` },
@@ -166,7 +186,7 @@ export function Itinerary(props: Props) {
                   detail={view === "mio"
                     ? [
                         `Día ${day.number}`,
-                        day.starts.length ? `${day.starts.length} ${day.starts.length === 1 ? "tuya" : "tuyas"}` : "nada tuyo",
+                        day.starts.length + day.untimed.length ? `${day.starts.length + day.untimed.length} ${day.starts.length + day.untimed.length === 1 ? "tuya" : "tuyas"}` : "nada tuyo",
                         ...(day.groupOnly.length ? [`${day.groupOnly.length} del grupo`] : []),
                       ].join(" · ")
                     : `Día ${day.number} · ${dayCountText(day)}`}
@@ -207,13 +227,13 @@ export function Itinerary(props: Props) {
   }
 
   const renderDay = (day: ItineraryDay): ReactNode => {
-    const empty = day.starts.length === 0 && day.bands.length === 0 && day.groupOnly.length === 0;
+    const empty = day.starts.length === 0 && day.untimed.length === 0 && day.bands.length === 0 && day.groupOnly.length === 0;
     const open = openDays.has(day.key);
     const expense = dayExpenses.get(day.key);
     const detail = [dayDetailText(day, view, meId ?? ""), ...(expense ? [formatMoney(expense.total, expense.currency)] : [])].join(" · ");
     const title = dayLabel(day.key);
     return (
-      <div key={day.key} id={itineraryDayId(day.key)} className={`${open && !empty ? "mb-[var(--space-6)]" : "mb-[var(--space-4)]"} last:mb-0`}>
+      <DayDropZone key={day.key} id={itineraryDayId(day.key)} dayKey={day.key} label={title} onDropIdea={!finished && canEdit ? props.onDropIdea : undefined} className={`${open && !empty ? "mb-[var(--space-6)]" : "mb-[var(--space-4)]"} last:mb-0`}>
         <div className={`-mx-[var(--page-margin-x)] border-b border-app px-[var(--page-margin-x)] md:mx-0 md:px-0 ${open && !empty ? "mb-[var(--space-5)] pb-[var(--space-4)]" : "pb-[var(--space-4)]"}`}>
           <DayHeader
             title={title}
@@ -237,7 +257,7 @@ export function Itinerary(props: Props) {
             </div>
           </div>
         )}
-      </div>
+      </DayDropZone>
     );
   };
 

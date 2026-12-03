@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { CalendarPlus, ChevronRight, Link2, Map, Receipt, Search, UserPlus, Users } from "lucide-react";
 import type { FeedPlanItemDto } from "@/services/api/dtos/plan.dto";
 import { isPlanFinished } from "@/lib/plan-dates";
+import type { BlockedPlans } from "@/components/plans/permissions/permissionsModel";
 
 /** The plan the user is looking at (plan page): its own group «En este plan». */
 export type CreateMenuPlanContext = {
@@ -12,6 +13,9 @@ export type CreateMenuPlanContext = {
   title: string;
   /** Member of a plan that has not ended: may add activities. */
   canEdit: boolean;
+  /** The plan's permissions: what of «crear» this person can do. */
+  canActivity: boolean;
+  canExpense: boolean;
   /** Admin of a plan that has not ended: may invite. */
   canInvite: boolean;
   onActividad: () => void;
@@ -27,6 +31,8 @@ type Props = {
   sidebarRef: RefObject<HTMLElement | null>;
   plans: FeedPlanItemDto[] | null;
   lastPlanId: number | null;
+  /** Plans whose permissions don't let me add: not offered. */
+  blocked: BlockedPlans;
   planContext?: CreateMenuPlanContext;
   onActividadEnPlan: (planId: number) => void;
   onGastoEnPlan: (planId: number) => void;
@@ -85,7 +91,7 @@ export function parseJoinCode(input: string): string | null {
 }
 
 export default function CreateMenu(props: Props) {
-  const { open, onClose, anchorRef, sidebarRef, plans, lastPlanId, planContext } = props;
+  const { open, onClose, anchorRef, sidebarRef, plans, lastPlanId, planContext, blocked } = props;
   const menuRef = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -106,26 +112,22 @@ export default function CreateMenu(props: Props) {
     const out: Group[] = [];
     if (planContext) {
       const opts: Option[] = [];
-      if (planContext.canEdit) opts.push({ key: "actividad", label: "Actividad", shortcut: "A", icon: <CalendarPlus className={ICON} aria-hidden />, run: planContext.onActividad });
-      opts.push({ key: "gasto", label: "Gasto", shortcut: "G", icon: <Receipt className={ICON} aria-hidden />, run: planContext.onGasto });
+      if (planContext.canEdit && planContext.canActivity) opts.push({ key: "actividad", label: "Actividad", shortcut: "A", icon: <CalendarPlus className={ICON} aria-hidden />, run: planContext.onActividad });
+      if (planContext.canExpense) opts.push({ key: "gasto", label: "Gasto", shortcut: "G", icon: <Receipt className={ICON} aria-hidden />, run: planContext.onGasto });
       if (planContext.canInvite) opts.push({ key: "invitar", label: "Invitar", shortcut: "I", icon: <UserPlus className={ICON} aria-hidden />, run: planContext.onInvitar });
-      out.push({ key: "plan", header: { text: `En este plan · ${planContext.title}`, live: false }, options: opts });
+      if (opts.length > 0) out.push({ key: "plan", header: { text: `En este plan · ${planContext.title}`, live: false }, options: opts });
     } else if (relevant) {
       const id = relevant.plan.id;
-      out.push({
-        key: "plan",
-        header: { text: `${relevant.header} · ${relevant.plan.title}`, live: relevant.live },
-        options: [
-          { key: "actividad", label: "Actividad", shortcut: "A", icon: <CalendarPlus className={ICON} aria-hidden />, run: () => props.onActividadEnPlan(id) },
-          { key: "gasto", label: "Gasto", shortcut: "G", icon: <Receipt className={ICON} aria-hidden />, run: () => props.onGastoEnPlan(id) },
-        ],
-      });
+      const opts: Option[] = [];
+      if (!blocked.create.has(id)) opts.push({ key: "actividad", label: "Actividad", shortcut: "A", icon: <CalendarPlus className={ICON} aria-hidden />, run: () => props.onActividadEnPlan(id) });
+      if (!blocked.expense.has(id)) opts.push({ key: "gasto", label: "Gasto", shortcut: "G", icon: <Receipt className={ICON} aria-hidden />, run: () => props.onGastoEnPlan(id) });
+      if (opts.length > 0) out.push({ key: "plan", header: { text: `${relevant.header} · ${relevant.plan.title}`, live: relevant.live }, options: opts });
     }
     const general: Option[] = [
       { key: "plan-nuevo", label: "Plan nuevo", shortcut: "P", icon: <Map className={ICON} aria-hidden />, run: props.onPlanNuevo },
       { key: "grupo-nuevo", label: "Grupo nuevo", icon: <Users className={ICON} aria-hidden />, run: props.onGrupoNuevo },
     ];
-    if (out.length > 0) {
+    if (planContext || relevant) {
       general.push({ key: "gasto-otro", label: "Gasto en otro plan", submenu: true, icon: <Receipt className={ICON} aria-hidden />, run: () => setSubOpen(true) });
     } else {
       general.push({ key: "unirme", label: "Unirme con enlace", icon: <Link2 className={ICON} aria-hidden />, run: () => setView("unirme") });
@@ -133,7 +135,7 @@ export default function CreateMenu(props: Props) {
     out.push({ key: "general", options: general });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- callbacks are recreated each render by the sidebar; the groups only depend on the data
-  }, [planContext, relevant]);
+  }, [planContext, relevant, blocked]);
 
   const options = useMemo(() => groups.flatMap((g) => g.options), [groups]);
 
@@ -141,12 +143,12 @@ export default function CreateMenu(props: Props) {
   const otherPlans = useMemo(() => {
     const current = planContext?.planId ?? relevant?.plan.id;
     const list = (plans ?? [])
-      .filter((p) => p.id !== current && !isPlanFinished(p.endsAt))
+      .filter((p) => p.id !== current && !isPlanFinished(p.endsAt) && !blocked.expense.has(p.id))
       .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
     const q = subQuery.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
     if (!q) return list;
     return list.filter((p) => p.title.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().includes(q));
-  }, [plans, planContext, relevant, subQuery]);
+  }, [plans, planContext, relevant, subQuery, blocked]);
   const activeCount = useMemo(() => (plans ?? []).filter((p) => !isPlanFinished(p.endsAt)).length, [plans]);
 
   // Reset when it opens; position next to the sidebar.

@@ -112,11 +112,11 @@ function vueloMeta(tipo: string, entityId: string | null): { href: string | null
 }
 
 /**
- * actividad_apuntado / _salio / _anadido / _quitado y gasto_recalculado / gasto_revisar (participantes por actividad):
+ * actividad_apuntado / _salio / _anadido / _quitado / _sin_fecha y gasto_recalculado / gasto_revisar (participantes por actividad):
  * entity_id = {plan_id, subplan_id, actividad, plan_titulo, accion, cuando, concepto?, importe_antes?, importe_despues?}.
  */
 function actividadMeta(tipo: string, entityId: string | null, sinAutor = false): { href: string | null; label: string } {
-  let m: { plan_id?: string; actividad?: string; accion?: string; cuando?: string; concepto?: string; importe_antes?: number; importe_despues?: number } = {};
+  let m: { plan_id?: string; actividad?: string; accion?: string; cuando?: string; concepto?: string; importe_antes?: number; importe_despues?: number; gastos?: number; total?: number } = {};
   try {
     m = JSON.parse(entityId ?? "") as typeof m;
   } catch {
@@ -132,6 +132,12 @@ function actividadMeta(tipo: string, entityId: string | null, sinAutor = false):
     case "actividad_salio": return { href: plan, label: `ha salido de ${actividad}.` };
     case "actividad_anadido": return { href: plan, label: `te añadió a ${actividad}${m.cuando ? ` · ${m.cuando}` : ""}.` };
     case "actividad_quitado": return { href: plan, label: `te ha quitado de ${actividad}.` };
+    case "actividad_sin_fecha": {
+      const suyos = !m.gastos ? "" : m.gastos === 1
+        ? ` Su gasto de ${formatMoney(m.total ?? 0)} se queda con ella.`
+        : ` Sus gastos (${formatMoney(m.total ?? 0)}) se quedan con ella.`;
+      return { href: m.gastos ? gastos : plan, label: `ha pasado ${actividad} a Sin fecha.${suyos}` };
+    }
     case "gasto_revisar": return { href: gastos, label: `${m.accion === "apuntado" ? "se ha apuntado a" : "ha salido de"} ${actividad}. Revisa el reparto de «${concepto}».` };
     default: {
       // gasto_recalculado: con autor («Ana salió de …») o, si es para quien se ha movido, sin él.

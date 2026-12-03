@@ -21,6 +21,7 @@ type Props = {
   /** Plan finished: read only. */
   readOnly: boolean;
   canEdit: boolean;
+  canCreate: boolean;
   /** Today, during the trip: «Hecho» on finished activities and «Empieza en…». */
   live: boolean;
   /** A day already lived during the trip: ticked nodes, without the «Hecho» pill. */
@@ -48,6 +49,8 @@ type Props = {
   myLegs?: Map<number, MyLeg>;
   /** «No voy» a una actividad abierta. */
   onDecline?: (row: SubplanRow) => Promise<void> | void;
+  /** The day also has activities without an hour, listed below. */
+  hasUntimed?: boolean;
 };
 
 const TIME_COL = "w-[54px] sm:w-[82px] shrink-0 pr-[var(--space-2)]";
@@ -59,9 +62,9 @@ function TypeIcon({ tipo, className }: { tipo: string; className?: string }) {
 
 /** One day's activities on the hour line, with the travel legs between them. */
 export function DayTimeline({
-  items, spans, readOnly, canEdit, live, pastDay, showNowLine, now, addLabel, people = [], meId, onJoin,
+  items, spans, readOnly, canEdit, canCreate, live, pastDay, showNowLine, now, addLabel, people = [], meId, onJoin,
   editingTransporteId, onEditTransporte, onTransporteChange, onEdit, onAdd,
-  view = "grupo", groupOnly = [], myPrevious, myLegs, onDecline,
+  view = "grupo", groupOnly = [], myPrevious, myLegs, onDecline, hasUntimed = false,
 }: Props) {
   const mineView = view === "mio" && Boolean(meId);
   const memberIds = people.map((p) => p.id);
@@ -79,7 +82,7 @@ export function DayTimeline({
   const join = (row: SubplanRow) => answer(row, onJoin, setJoiningId);
   const canJoin = Boolean(onJoin) && !readOnly && !pastDay;
   // Days already lived keep the pencil but not «Añadir actividad».
-  const showAdd = !readOnly && canEdit && !pastDay;
+  const showAdd = !readOnly && canCreate && !pastDay;
   // The «Ahora» line goes before the first activity still to start.
   const nowIndex = showNowLine
     ? (() => {
@@ -103,7 +106,7 @@ export function DayTimeline({
         const nextItem = ownLeg
           ? { ...nextRow!, duracion_viaje: computed?.duracion ?? null, distancia_viaje: computed?.distancia ?? null }
           : nextRow;
-        const legReadOnly = readOnly || ownLeg;
+        const legReadOnly = readOnly || ownLeg || !canEdit;
         const nextTransporte = nextItem ? TRANSPORT_MAP[nextItem.transporte_llegada ?? ""] : null;
         const origin = mine?.from ?? s;
         const routeOrigin = origin.ubicacion_fin_nombre ?? origin.ubicacion_nombre ?? "";
@@ -358,7 +361,7 @@ export function DayTimeline({
       })}
       {nowIndex === items.length && items.length > 0 && <NowLine now={now} />}
 
-      {mineView && items.length === 0 && groupOnly.length > 0 && (
+      {mineView && items.length === 0 && !hasUntimed && groupOnly.length > 0 && (
         <p className="pb-[var(--space-3)] text-body-sm text-muted">No tienes actividades este día</p>
       )}
       {mineView && groupOnly.length > 0 && (

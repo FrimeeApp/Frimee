@@ -113,6 +113,11 @@ export function spanRangeText(span: Span): string {
   return `${fmt(row.inicio_at)} → ${fmt(row.fin_at).toLocaleLowerCase("es-ES")}`;
 }
 
+/** A day but no hour: it shows under its day, off the hour line, and out of the map and the calendar. */
+export function isUntimed(row: SubplanRow): boolean {
+  return row.all_day && !spanOf(row);
+}
+
 export type Band = {
   span: Span;
   /** «mid»: a day in between. «end»: the day it finishes. */
@@ -143,6 +148,8 @@ export type ItineraryDay = {
   number: number;
   /** What starts that day, by start time. */
   starts: SubplanRow[];
+  /** That day, with no hour yet («Sin hora»). */
+  untimed: SubplanRow[];
   bands: Band[];
   /** «Solo lo mío»: what starts that day and I do not go to («N del grupo»). */
   groupOnly: SubplanRow[];
@@ -211,10 +218,10 @@ export function buildItinerary(opts: {
 
   const days = new Map<string, ItineraryDay>();
   keys.forEach((key, i) => {
-    days.set(key, { key, number: i + 1, starts: [], bands: [], groupOnly: [], past: during && key < todayKey, today: during && key === todayKey });
+    days.set(key, { key, number: i + 1, starts: [], untimed: [], bands: [], groupOnly: [], past: during && key < todayKey, today: during && key === todayKey });
   });
   const sorted = [...rows].sort((a, b) => a.inicio_at.localeCompare(b.inicio_at) || a.orden - b.orden);
-  for (const r of sorted) days.get(localDayKey(r.inicio_at))?.starts.push(r);
+  for (const r of sorted) days.get(localDayKey(r.inicio_at))?.[isUntimed(r) ? "untimed" : "starts"].push(r);
   for (const r of [...hidden].sort((a, b) => a.inicio_at.localeCompare(b.inicio_at) || a.orden - b.orden)) {
     days.get(localDayKey(r.inicio_at))?.groupOnly.push(r);
   }
@@ -227,7 +234,7 @@ export function buildItinerary(opts: {
 
   const short = keys.length <= SHORT_PLAN_MAX_DAYS;
   const emptyLong = !short && opts.rows.length === 0;
-  const isActive = (d: ItineraryDay) => d.starts.length > 0 || d.bands.some((b) => b.kind === "end");
+  const isActive = (d: ItineraryDay) => d.starts.length > 0 || d.untimed.length > 0 || d.bands.some((b) => b.kind === "end");
 
   const entries: Entry[] = [];
   let rest = keys;
@@ -274,7 +281,9 @@ export function buildItinerary(opts: {
 /** «2 actividades · 1 que sigue», «1 actividad · termina el hotel», «Sin actividades». */
 export function dayCountText(day: ItineraryDay): string {
   const parts: string[] = [];
-  parts.push(day.starts.length ? plural(day.starts.length, "actividad", "actividades") : "Sin actividades");
+  if (day.starts.length) parts.push(plural(day.starts.length, "actividad", "actividades"));
+  else if (!day.untimed.length) parts.push("Sin actividades");
+  if (day.untimed.length) parts.push(`${day.untimed.length} sin hora`);
   const mids = day.bands.filter((b) => b.kind === "mid").length;
   if (mids) parts.push(`${mids} que ${mids === 1 ? "sigue" : "siguen"}`);
   for (const b of day.bands.filter((x) => x.kind === "end")) {
@@ -288,7 +297,8 @@ export function dayDetailText(day: ItineraryDay, view: ItineraryView, meId: stri
   if (view === "grupo") return `Día ${day.number} · ${dayCountText(day)}`;
   const pending = day.starts.filter((r) => isPendingRow(r, meId)).length;
   const mine = day.starts.length - pending;
-  const parts = [`Día ${day.number}`, mine ? `vas a ${mine}` : "nada tuyo"];
+  const parts = [`Día ${day.number}`, mine ? `vas a ${mine}` : day.untimed.length ? "" : "nada tuyo"].filter(Boolean);
+  if (day.untimed.length) parts.push(`${day.untimed.length} sin hora`);
   if (pending) parts.push(plural(pending, "abierta", "abiertas"));
   if (day.groupOnly.length) parts.push(`${day.groupOnly.length} del grupo`);
   for (const b of day.bands.filter((x) => x.kind === "end")) {
@@ -317,7 +327,7 @@ export function foldText(entry: FoldEntry): { title: string; detail: string } {
 export function pastText(entry: PastEntry, view: ItineraryView = "grupo"): { title: string; detail: string } {
   const first = entry.days[0];
   const last = entry.days[entry.days.length - 1];
-  const count = entry.days.reduce((n, d) => n + d.starts.length, 0);
+  const count = entry.days.reduce((n, d) => n + d.starts.length + d.untimed.length, 0);
   return {
     title: dayRangeLabel(first.key, last.key),
     detail: `Días ${first.number} – ${last.number} · ${view === "mio" ? "tus " : ""}${plural(count, "actividad", "actividades")}`,

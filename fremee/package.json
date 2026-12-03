@@ -26,7 +26,8 @@
     "test:proponer": "node tests/group-proposal.test.mts",
     "test:solo-lo-mio": "node tests/itinerary-view.test.mts",
     "test:marcadores": "node tests/map-stop-markers.test.mts",
-    "test:senales-plan": "node tests/plan-signs.test.mts"
+    "test:senales-plan": "node tests/plan-signs.test.mts",
+    "test:permisos": "node tests/plan-permissions.test.mts"
   },
   "dependencies": {
     "@capacitor-community/screen-brightness": "^8.0.0",

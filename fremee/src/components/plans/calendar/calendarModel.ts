@@ -1,3 +1,4 @@
+import { isUntimed } from "@/components/plans/itinerary/itineraryModel";
 import type { FeedPlanItemDto } from "@/services/api/dtos/plan.dto";
 import type { SubplanRow } from "@/services/api/endpoints/subplanes.endpoint";
 import { capitalize, daysBetween, planTiming, startOfDay } from "../home/homeSections";
@@ -231,6 +232,8 @@ export type ActivityState = "done" | "now" | "next";
 export function activitiesOfDay(rows: SubplanRow[], day: Date) {
   return rows
     .filter((r) => {
+      // A day but no hour: it does not take a moment of the day yet.
+      if (isUntimed(r)) return false;
       const s = startOfDay(new Date(r.inicio_at));
       if (r.all_day) return s <= day && startOfDay(new Date(r.fin_at)) >= day;
       return s.getTime() === day.getTime();

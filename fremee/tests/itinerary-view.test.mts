@@ -89,4 +89,16 @@ test("trayectos entre mis actividades: cuáles coinciden con el del grupo", () =
   assert.equal(prev.get(3), undefined);
 });
 
+test("con día y sin hora: fuera de la línea, en su bloque y contadas aparte", () => {
+  const untimed = mine(7, 18, 0);
+  const m = buildItinerary({
+    planStartIso: iso(18, 0), planEndIso: iso(22, 20), finished: false, now: NOW,
+    rows: [mine(1, 18), { ...untimed, all_day: true, fin_at: new Date(2026, 11, 18, 23, 59).toISOString() }] as never,
+  });
+  const day = m.days.get("2026-12-18")!;
+  assert.deepEqual(day.starts.map((r) => r.id), [1]);
+  assert.deepEqual(day.untimed.map((r) => r.id), [7]);
+  assert.equal(dayDetailText(day, "grupo", ME), "Día 1 · 1 actividad · 1 sin hora");
+});
+
 console.log(`${ran} pruebas OK`);
