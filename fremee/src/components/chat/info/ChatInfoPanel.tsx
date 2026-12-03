@@ -121,6 +121,8 @@ export type ChatInfoPanelProps = {
   /** A plan's chat: its id, and whether I am one of its admins («Invitar al plan»). */
   planId?: number;
   isPlanAdmin?: boolean;
+  /** Whether this plan lets me invite («Quién invita»). */
+  canInvitePlan?: boolean;
   /** Something of the chat changed here (name, photo, people, silenced): the list reloads. */
   onChanged: () => void;
   onFotoUpdated?: (foto: string) => void;
@@ -243,7 +245,7 @@ export function ChatInfoPanel(props: ChatInfoPanelProps) {
           info={info}
           currentUserId={currentUserId}
           isPlan={isPlan}
-          canInvite={isGrupo || Boolean(props.isPlanAdmin)}
+          canInvite={isGrupo || Boolean(props.canInvitePlan)}
           alone={alone}
           onAdd={() => (isPlan ? router.push(`/plans/${props.planId}?invitar=1`) : setView("add"))}
           onProfile={(p) => router.push(`/profile/${p.id}`)}

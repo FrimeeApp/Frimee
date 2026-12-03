@@ -2616,7 +2616,8 @@ export function ChatConversation({
       variant={variant}
       onClose={() => { setShowInfo(false); setInfoStart(null); }}
       planId={planId}
-      isPlanAdmin={isAdmin}
+      isPlanAdmin={iAmAdmin}
+      canInvitePlan={may.invite}
       onChanged={() => { loadChatInfo(); onChatChanged?.(); }}
       onFotoUpdated={onFotoUpdated}
       onGone={onBack}

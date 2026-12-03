@@ -6,10 +6,11 @@ import { Check, X } from "lucide-react";
 import { FOCUS, GHOST_BTN } from "@/components/plans/home/pieces";
 import { listUserRelatedPlans } from "@/services/api/repositories/plans.repository";
 import { invitePeople } from "@/services/api/repositories/invitations.repository";
+import { fetchBlockedPlans } from "@/services/api/endpoints/permisos.endpoint";
 import type { FeedPlanItemDto } from "@/services/api/dtos/plan.dto";
 import { isPlanFinished } from "@/lib/plan-dates";
 
-/** «Invitar a un plan»: tus planes que aún no han terminado y que creaste tú; un toque invita a esta persona. */
+/** «Invitar a un plan»: tus planes sin terminar en los que puedes invitar; un toque invita a esta persona. */
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];
 const when = (iso: string) => {
@@ -26,9 +27,9 @@ export default function InviteToPlanSheet({ myId, userId, firstName, onClose }: 
 
   useEffect(() => {
     let cancelled = false;
-    listUserRelatedPlans({ userId: myId, limit: 100 })
-      .then((all) => {
-        if (!cancelled) setPlans(all.filter((p) => (p.ownerUserId ?? p.creator.id) === myId && !isPlanFinished(p.endsAt)).sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()));
+    Promise.all([listUserRelatedPlans({ userId: myId, limit: 100 }), fetchBlockedPlans(myId)])
+      .then(([all, blocked]) => {
+        if (!cancelled) setPlans(all.filter((p) => !blocked.invite.has(p.id) && !isPlanFinished(p.endsAt)).sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()));
       })
       .catch((err) => {
         console.error("[perfil] Error cargando tus planes:", (err as { message?: string } | null)?.message ?? err);
@@ -88,7 +89,7 @@ export default function InviteToPlanSheet({ myId, userId, firstName, onClose }: 
               Cargando tus planes…
             </li>
           ) : plans.length === 0 ? (
-            <li className="py-4 text-[14px] leading-[1.5] text-muted">No tienes planes próximos creados por ti. Crea uno y podrás invitar a {firstName}.</li>
+            <li className="py-4 text-[14px] leading-[1.5] text-muted">No tienes planes próximos en los que puedas invitar. Crea uno y podrás invitar a {firstName}.</li>
           ) : (
             plans.map((p, i) => {
               const st = state[p.id];

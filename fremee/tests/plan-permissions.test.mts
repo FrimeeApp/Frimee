@@ -39,9 +39,22 @@ test("al elegir plan solo salen donde puedo añadir", () => {
 
 test("ajustes: solo se ven los que ya funcionan, por bloques", () => {
   assert.deepEqual(visibleBlocks().map((g) => [g.block, g.rows.map((r) => r.key)]), [
+    ["Gente", ["invitar"]],
     ["Plan y actividades", ["crear", "editar", "borrar"]],
     ["Dinero", ["gastos"]],
     ["Extras", ["frimee"]],
   ]);
-  assert.deepEqual(visibleBlocks(new Set(["frimee"])).map((g) => g.block), ["Plan y actividades", "Dinero"]);
+  assert.deepEqual(visibleBlocks(new Set(["frimee"])).map((g) => g.block), ["Gente", "Plan y actividades", "Dinero"]);
+});
+
+test("invitar es de los admins salvo que el plan diga «todos»", () => {
+  assert.equal(planCan(OPEN, false, "yo").invite, false);
+  assert.equal(planCan(OPEN, true, "yo").invite, true);
+  assert.equal(planCan({ ...OPEN, invitar: "todos" }, false, "yo").invite, true);
+  const blocked = blockedPlans([
+    { planId: 1, isAdmin: false, permissions: {} },
+    { planId: 2, isAdmin: false, permissions: { invitar: "todos" } },
+    { planId: 3, isAdmin: true, permissions: {} },
+  ]);
+  assert.deepEqual([...blocked.invite], [1]);
 });
