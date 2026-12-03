@@ -39,7 +39,8 @@ import type { PdfInput } from "@/lib/gastos-pdf";
 import { AddSubplanSheet, TRANSPORT_MAP, type AddSheetProps } from "./_components/AddSubplanSheet";
 import type { ParticipantsExpenses } from "@/components/plans/participants/ParticipantsSection";
 import { setParticipanteEndpoint } from "@/services/api/endpoints/participantes.endpoint";
-import { sharesPeople } from "@/components/plans/participants/participantsModel";
+import { goesMe, hasSomethingNotMine, sharesPeople, viewKind } from "@/components/plans/participants/participantsModel";
+import { NoStops, ViewToggle, useItineraryView } from "@/components/plans/itinerary/view";
 import { isoDateOnly, groupByDay, normalizeDateKey, summarizeRecipients, getOccupiedIntervals, timeToMin, mergeIntervals, type Interval } from "./_components/plan-utils";
 import { useModalCloseAnimation } from "@/hooks/useModalCloseAnimation";
 import { CloseButton } from "@/components/ui/IconButton";
@@ -483,6 +484,18 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     }
   };
 
+  /** «No voy» a una actividad abierta: pasa a «N del grupo». */
+  const declineActivity = async (row: SubplanRow) => {
+    if (!user?.id || !plan) return;
+    try {
+      await setParticipanteEndpoint(row.id, user.id, false);
+      toast(`No vas a ${row.titulo}`, "success");
+      fetchSubplanes(plan.id).then(applyLoadedSubplanes).catch(console.error);
+    } catch {
+      toastError("No se pudo guardar. Comprueba la conexión y vuelve a intentarlo.");
+    }
+  };
+
   /** Los gastos de una actividad, para el aviso al salir de ella. */
   const activityExpensesOf = (subplanId: number): ParticipantsExpenses | undefined => {
     const rows = gastos.filter((g) => g.subplan_id === subplanId && g.estado === "CONFIRMADO");
@@ -587,14 +600,36 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     setOpenDays(new Set(itinerary.defaultOpen ? [itinerary.defaultOpen] : []));
   }, [plan, subplanesReady, itinerary.defaultOpen]);
 
+  // «Todo el grupo» / «Solo lo mío». Sin nada ajeno en el plan las dos serían iguales y no hay selector.
+  const [savedView, setItineraryView] = useItineraryView(String(id));
+  const showViewToggle = hasSomethingNotMine(subplanes, user?.id);
+  const itineraryView = showViewToggle ? savedView : "grupo";
+  const meOnly = itineraryView === "mio" ? user?.id : undefined;
+  const viewItinerary = useMemo(
+    () => meOnly
+      ? buildItinerary({
+          planStartIso: plan?.inicio_at ?? new Date().toISOString(),
+          planEndIso: plan?.fin_at ?? new Date().toISOString(),
+          rows: subplanes,
+          finished: isPast,
+          kindOf: (row) => viewKind(row, meOnly),
+        })
+      : itinerary,
+    [meOnly, itinerary, plan?.inicio_at, plan?.fin_at, subplanes, isPast],
+  );
+  const routeSubplanes = useMemo(
+    () => (meOnly ? subplanes.filter((s) => goesMe(s, meOnly)) : subplanes),
+    [meOnly, subplanes],
+  );
+
   const routeDayGroups = useMemo(() => groupByDay(subplanes), [subplanes]);
   const activeRouteDay = selectedMapDay ?? routeDayGroups[0]?.[0] ?? isoDateOnly(plan?.inicio_at ?? "");
   const routeDayItems = useMemo(
     () =>
-      subplanes
+      routeSubplanes
         .filter((s) => isoDateOnly(s.inicio_at) === activeRouteDay && s.ubicacion_nombre)
         .sort((a, b) => a.inicio_at.localeCompare(b.inicio_at)),
-    [activeRouteDay, subplanes],
+    [activeRouteDay, routeSubplanes],
   );
   const routeStops = useMemo(() => {
     const stops: string[] = [];
@@ -625,18 +660,12 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     return buildWazeDirectionsUrl(routeStops[routeStops.length - 1]);
   }, [routeHasRoute, routeStops]);
 
+  // Only while the map is full screen: touching the styles otherwise undid the scroll lock of the
+  // plan opened over another screen, and the page behind showed its own scrollbar.
   useEffect(() => {
+    if (!showMapFullscreen) return;
     const previousBodyOverflow = document.body.style.overflow;
     const previousHtmlOverflow = document.documentElement.style.overflow;
-
-    if (!showMapFullscreen) {
-      if (!document.body.hasAttribute("data-modal-open")) {
-        document.body.style.overflow = "";
-        document.documentElement.style.overflow = "";
-      }
-      return;
-    }
-
     document.body.style.overflow = "hidden";
     document.documentElement.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setShowMapFullscreen(false); };
@@ -1275,6 +1304,11 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                 className="flex-1 pb-[var(--space-3)] pt-[var(--space-3)] text-body-sm"
                 fontWeight="var(--fw-semibold)"
               />
+              {activeTab === "itinerario" && showViewToggle && (
+                <div className="flex items-center self-stretch border-b border-app pl-[var(--space-2)]">
+                  <ViewToggle value={itineraryView} onChange={setItineraryView} />
+                </div>
+              )}
               {activeTab === "chat" && planChat && (
                 <div className="hidden items-center gap-[var(--space-1)] pb-[2px] pl-[var(--space-4)] md:flex">
                   <button
@@ -1399,7 +1433,10 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                   <Itinerary
                     planId={plan.id}
                     onJoin={joinActivity}
-                    model={itinerary}
+                    model={viewItinerary}
+                    view={itineraryView}
+                    onDecline={declineActivity}
+                    onShowGroup={() => setItineraryView("grupo")}
                     finished={isPast}
                     canEdit={canAdd}
                     openDays={openDays}
@@ -1432,10 +1469,14 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                   {/* Finished trip: every stop on one map, built only when it scrolls into view. */}
                   {isPast && subplanes.some((s) => s.ubicacion_nombre) && (
                     <div className="mb-[var(--space-8)]">
-                      <h3 className="mb-[var(--space-3)] text-body font-[var(--fw-semibold)]">Recorrido del viaje</h3>
-                      <WhenVisible placeholderClassName="h-[320px] rounded-card border border-app bg-surface-inset">
-                        <TripOverviewMap subplanes={subplanes} heightClassName="h-[320px]" onExpandedChange={setOverviewMapExpanded} />
-                      </WhenVisible>
+                      <h3 className="mb-[var(--space-3)] text-body font-[var(--fw-semibold)]">{meOnly ? "Tu recorrido del viaje" : "Recorrido del viaje"}</h3>
+                      {meOnly && !routeSubplanes.some((s) => s.ubicacion_nombre) ? (
+                        <NoStops wholePlan className="h-[160px]" />
+                      ) : (
+                        <WhenVisible placeholderClassName="h-[320px] rounded-card border border-app bg-surface-inset">
+                          <TripOverviewMap subplanes={subplanes} onlyUserId={meOnly} heightClassName="h-[320px]" onExpandedChange={setOverviewMapExpanded} />
+                        </WhenVisible>
+                      )}
                     </div>
                   )}
 
@@ -1451,7 +1492,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                   {!isPast && subplanes.length > 0 && routeShouldShowMap && (
                     <div className="mb-[var(--space-8)]">
                       <div className="mb-[var(--space-3)] flex items-center justify-between">
-                        <h3 className="text-body font-[var(--fw-semibold)]" style={{ fontFamily: "var(--font-inter), sans-serif" }}>Ruta del día</h3>
+                        <h3 className="text-body font-[var(--fw-semibold)]" style={{ fontFamily: "var(--font-inter), sans-serif" }}>{meOnly ? "Tu ruta del día" : "Ruta del día"}</h3>
                       </div>
                       {routeDayGroups.length > 1 && (
                         <div className="mb-[var(--space-3)] flex flex-wrap gap-[var(--space-2)]">
@@ -1479,6 +1520,8 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                           ubicacionNombre={plan.ubicacion_nombre ?? undefined}
                           onViajeComputed={handleViajeComputed}
                           onLoadingChange={setMapLoading}
+                          view={itineraryView}
+                          onShowGroup={() => setItineraryView("grupo")}
                         />
                         <div inert={mapLoading} className={`absolute left-[var(--space-3)] top-[var(--space-3)] z-10 ${MAP_FAB_TRANSITION} ${mapFabClassName(mapLoading)} items-center gap-[var(--space-2)]`}>
                           {routeHasRoute && routeMapsUrl && (
@@ -1510,7 +1553,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                             </a>
                           )}
                         </div>
-                        <div inert={mapLoading} className={`absolute right-[var(--space-3)] top-[var(--space-3)] z-10 ${MAP_FAB_TRANSITION} ${mapFabClassName(mapLoading)} items-center gap-[var(--space-2)]`}>
+                        <div inert={mapLoading} className={`absolute right-[var(--space-3)] top-[var(--space-3)] z-10 ${MAP_FAB_TRANSITION} ${mapFabClassName(mapLoading)} items-center gap-[var(--space-2)] ${meOnly && routeDayItems.length === 0 ? "!hidden" : ""}`}>
                           <button
                             type="button"
                             onClick={() => setShowMapFullscreen(true)}
@@ -1573,6 +1616,8 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
               onViajeComputed={handleViajeComputed}
               onLoadingChange={setFullscreenMapLoading}
               loaderVariant="fullscreen"
+              view={itineraryView}
+              onShowGroup={() => setItineraryView("grupo")}
               heightClassName="h-full"
               containerClassName="h-full"
             />
@@ -1608,6 +1653,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
               )}
             </div>
             <div className="absolute right-[max(var(--space-3),env(safe-area-inset-right))] top-[calc(env(safe-area-inset-top)+var(--space-3))] z-10 flex items-center gap-[var(--space-2)]">
+              {showViewToggle && <ViewToggle floating value={itineraryView} onChange={setItineraryView} />}
               <CloseButton
                 onClick={() => setShowMapFullscreen(false)}
                 label="Cerrar mapa"

@@ -1,5 +1,8 @@
 "use client";
 
+import { goesMe } from "@/components/plans/participants/participantsModel";
+import { requestDirections } from "@/components/plans/DayRouteMap";
+import { createBrowserSupabaseClient } from "@/services/supabase/client";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Maximize2, X } from "lucide-react";
 import type { SubplanRow } from "@/services/api/endpoints/subplanes.endpoint";
@@ -8,7 +11,9 @@ import { getGoogleMaps, loadGoogleMapsScript } from "@/lib/googleMaps";
 import { groupStopsByPlace, stopPillIcon } from "@/lib/map-stop-markers";
 
 type Props = {
-  onExpandedChange?: (expanded: boolean) => void; subplanes: SubplanRow[]; heightClassName?: string };
+  onExpandedChange?: (expanded: boolean) => void;
+  /** «Solo lo mío»: solo las paradas de esta persona, numeradas de principio a fin. */
+  onlyUserId?: string; subplanes: SubplanRow[]; heightClassName?: string };
 type Coord = google.maps.LatLngLiteral;
 type GoogleMapsApi = typeof google.maps;
 type Point = { name: string; isDestination?: boolean; subplanIdx: number; coords: Coord | null };
@@ -112,7 +117,7 @@ function drawRoute(
   });
 }
 
-export default function TripOverviewMap({ subplanes, heightClassName = "h-[600px]", onExpandedChange }: Props) {
+export default function TripOverviewMap({ subplanes, heightClassName = "h-[600px]", onExpandedChange, onlyUserId }: Props) {
   const mapRef = useRef<HTMLDivElement>(null);
   const abortedRef = useRef(false);
   const [loading, setLoading] = useState(false);
@@ -121,7 +126,7 @@ export default function TripOverviewMap({ subplanes, heightClassName = "h-[600px
   const mapObjRef = useRef<google.maps.Map | null>(null);
   const focusRef = useRef<google.maps.LatLngBounds | null>(null);
 
-  const days = [...new Set(subplanes.filter(s => s.ubicacion_nombre).map(s => isoDateOnly(s.inicio_at)))].sort();
+  const days = [...new Set(subplanes.filter(s => s.ubicacion_nombre && (!onlyUserId || goesMe(s, onlyUserId))).map(s => isoDateOnly(s.inicio_at)))].sort();
   const hasPoints = days.length > 0;
 
   const renderMap = useCallback(async () => {
@@ -153,6 +158,8 @@ export default function TripOverviewMap({ subplanes, heightClassName = "h-[600px
       // Todas las paradas de todos los días: las que coinciden en un punto se dibujan juntas.
       const stops: Array<{ coord: Coord; text: string; color: string; title: string }> = [];
 
+      let myNumber = 0;
+      const session = onlyUserId ? (await createBrowserSupabaseClient().auth.getSession()).data.session : null;
       for (let di = 0; di < days.length; di++) {
         const date = days[di];
         const color = DAY_COLORS[di % DAY_COLORS.length];
@@ -160,13 +167,17 @@ export default function TripOverviewMap({ subplanes, heightClassName = "h-[600px
           .filter(s => isoDateOnly(s.inicio_at) === date && s.ubicacion_nombre)
           .sort((a, b) => a.inicio_at.localeCompare(b.inicio_at));
 
-        const points: Point[] = [];
+        const allPoints: Point[] = [];
         items.forEach((s, i) => {
-          points.push({ name: s.ubicacion_nombre, subplanIdx: i, coords: toCoord(s.ubicacion_lat, s.ubicacion_lng) });
+          allPoints.push({ name: s.ubicacion_nombre, subplanIdx: i, coords: toCoord(s.ubicacion_lat, s.ubicacion_lng) });
           if (TIPOS_TRANSPORTE.includes(s.tipo) && s.ubicacion_fin_nombre) {
-            points.push({ name: s.ubicacion_fin_nombre, isDestination: true, subplanIdx: i, coords: toCoord(s.ubicacion_fin_lat, s.ubicacion_fin_lng) });
+            allPoints.push({ name: s.ubicacion_fin_nombre, isDestination: true, subplanIdx: i, coords: toCoord(s.ubicacion_fin_lat, s.ubicacion_fin_lng) });
           }
         });
+        // «Solo lo mío» deja mis paradas; `allIdx` dice si dos seguidas lo son también en el grupo.
+        const points = allPoints
+          .map((p, allIdx) => ({ ...p, allIdx }))
+          .filter((p) => !onlyUserId || goesMe(items[p.subplanIdx], onlyUserId));
         if (points.length === 0) continue;
 
         const coords = await Promise.all(points.map(p => p.coords ? Promise.resolve(p.coords) : geocode(p.name)));
@@ -177,7 +188,7 @@ export default function TripOverviewMap({ subplanes, heightClassName = "h-[600px
           bounds.extend(coord);
           const stop = items[points[i].subplanIdx];
           if (!points[i].isDestination && !TIPOS_TRANSPORTE.includes(stop?.tipo)) focus.extend(coord);
-          stops.push({ coord, text: String(i + 1), color, title: `Día ${di + 1} · ${points[i]?.name ?? ""}` });
+          stops.push({ coord, text: String(onlyUserId ? ++myNumber : i + 1), color, title: `Día ${di + 1} · ${points[i]?.name ?? ""}` });
         });
 
         for (let i = 0; i < points.length - 1; i++) {
@@ -195,6 +206,17 @@ export default function TripOverviewMap({ subplanes, heightClassName = "h-[600px
               lat: from.lat + (to.lat - from.lat) * (t / 240),
               lng: from.lng + (to.lng - from.lng) * (t / 240),
             }));
+          } else if (points[i + 1].allIdx !== points[i].allIdx + 1) {
+            // El trayecto guardado es desde la actividad anterior del grupo: el mío se pide aparte.
+            const mine = await requestDirections({
+              waypoints: [`${from.lat},${from.lng}`, `${to.lat},${to.lng}`],
+              from,
+              to,
+              travelMode: destSubplan?.transporte_llegada ?? "COCHE",
+              accessToken: session?.access_token,
+            }).catch(() => null);
+            if (abortedRef.current) return;
+            path = mine?.polyline ? decodePath(mine.polyline) : [from, to];
           } else if (destSubplan?.ruta_polyline) {
             path = maps.geometry?.encoding
               ? maps.geometry.encoding.decodePath(destSubplan.ruta_polyline).map((point) => ({ lat: point.lat(), lng: point.lng() }))
@@ -248,7 +270,7 @@ export default function TripOverviewMap({ subplanes, heightClassName = "h-[600px
       setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subplanes]);
+  }, [subplanes, onlyUserId]);
 
   useEffect(() => {
     renderMap();

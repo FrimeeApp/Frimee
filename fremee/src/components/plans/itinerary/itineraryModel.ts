@@ -1,4 +1,5 @@
 import type { SubplanRow } from "@/services/api/endpoints/subplanes.endpoint";
+import type { ItineraryView, ViewKind } from "@/components/plans/participants/participantsModel";
 
 /**
  * Itinerary rules from the it-* boards (it-sistema): which days show, which fold, and how an
@@ -143,6 +144,8 @@ export type ItineraryDay = {
   /** What starts that day, by start time. */
   starts: SubplanRow[];
   bands: Band[];
+  /** «Solo lo mío»: what starts that day and I do not go to («N del grupo»). */
+  groupOnly: SubplanRow[];
   past: boolean;
   today: boolean;
 };
@@ -189,11 +192,15 @@ export function buildItinerary(opts: {
   rows: SubplanRow[];
   finished: boolean;
   now?: Date;
+  /** «Solo lo mío»: what is mine. The plan keeps the same days either way. */
+  kindOf?: (row: SubplanRow) => ViewKind;
 }): ItineraryModel {
-  const { rows, finished } = opts;
+  const { finished } = opts;
+  const rows = opts.kindOf ? opts.rows.filter((r) => opts.kindOf!(r) !== "group") : opts.rows;
+  const hidden = opts.kindOf ? opts.rows.filter((r) => opts.kindOf!(r) === "group") : [];
   const now = opts.now ?? new Date();
   const todayKey = dayKey(now);
-  const keys = planDayKeys(opts.planStartIso, opts.planEndIso, rows);
+  const keys = planDayKeys(opts.planStartIso, opts.planEndIso, opts.rows);
   const during = !finished && keys.length > 0 && keys[0] <= todayKey && todayKey <= keys[keys.length - 1];
 
   const spans = new Map<number, Span>();
@@ -204,10 +211,13 @@ export function buildItinerary(opts: {
 
   const days = new Map<string, ItineraryDay>();
   keys.forEach((key, i) => {
-    days.set(key, { key, number: i + 1, starts: [], bands: [], past: during && key < todayKey, today: during && key === todayKey });
+    days.set(key, { key, number: i + 1, starts: [], bands: [], groupOnly: [], past: during && key < todayKey, today: during && key === todayKey });
   });
   const sorted = [...rows].sort((a, b) => a.inicio_at.localeCompare(b.inicio_at) || a.orden - b.orden);
   for (const r of sorted) days.get(localDayKey(r.inicio_at))?.starts.push(r);
+  for (const r of [...hidden].sort((a, b) => a.inicio_at.localeCompare(b.inicio_at) || a.orden - b.orden)) {
+    days.get(localDayKey(r.inicio_at))?.groupOnly.push(r);
+  }
   for (const sp of spans.values()) {
     for (let d = addDays(keyToDate(sp.startKey), 1); dayKey(d) <= sp.endKey; d = addDays(d, 1)) {
       const k = dayKey(d);
@@ -216,7 +226,7 @@ export function buildItinerary(opts: {
   }
 
   const short = keys.length <= SHORT_PLAN_MAX_DAYS;
-  const emptyLong = !short && rows.length === 0;
+  const emptyLong = !short && opts.rows.length === 0;
   const isActive = (d: ItineraryDay) => d.starts.length > 0 || d.bands.some((b) => b.kind === "end");
 
   const entries: Entry[] = [];
@@ -273,23 +283,44 @@ export function dayCountText(day: ItineraryDay): string {
   return parts.join(" · ");
 }
 
+/** The line under a day's date. «Solo lo mío»: «Día 2 · vas a 2 · 1 abierta · 2 del grupo». */
+export function dayDetailText(day: ItineraryDay, view: ItineraryView, meId: string): string {
+  if (view === "grupo") return `Día ${day.number} · ${dayCountText(day)}`;
+  const pending = day.starts.filter((r) => isPendingRow(r, meId)).length;
+  const mine = day.starts.length - pending;
+  const parts = [`Día ${day.number}`, mine ? `vas a ${mine}` : "nada tuyo"];
+  if (pending) parts.push(plural(pending, "abierta", "abiertas"));
+  if (day.groupOnly.length) parts.push(`${day.groupOnly.length} del grupo`);
+  for (const b of day.bands.filter((x) => x.kind === "end")) {
+    parts.push(b.span.lodging ? "termina el hotel" : `termina ${b.span.row.titulo}`);
+  }
+  return parts.join(" · ");
+}
+
+/** In the filtered model, a row of the line I do not go to is an open one waiting for my answer. */
+const isPendingRow = (r: SubplanRow, meId: string) =>
+  r.participantes_modo === "abierta" && !r.participantes.some((p) => p.user_id === meId && p.estado === "PARTICIPA");
+
 export function foldText(entry: FoldEntry): { title: string; detail: string } {
   const first = entry.days[0].key;
   const last = entry.days[entry.days.length - 1].key;
   const title = dayRangeLabel(first, last);
-  const detail = entry.covering.length
-    ? `${entry.covering.join(", ")} · sin más actividades`
-    : plural(entry.days.length, "día libre", "días libres");
+  const hidden = entry.days.reduce((n, d) => n + d.groupOnly.length, 0);
+  const detail = hidden
+    ? [...entry.covering, "nada tuyo", `${hidden} del grupo`].join(" · ")
+    : entry.covering.length
+      ? `${entry.covering.join(", ")} · sin más actividades`
+      : plural(entry.days.length, "día libre", "días libres");
   return { title, detail };
 }
 
-export function pastText(entry: PastEntry): { title: string; detail: string } {
+export function pastText(entry: PastEntry, view: ItineraryView = "grupo"): { title: string; detail: string } {
   const first = entry.days[0];
   const last = entry.days[entry.days.length - 1];
   const count = entry.days.reduce((n, d) => n + d.starts.length, 0);
   return {
     title: dayRangeLabel(first.key, last.key),
-    detail: `Días ${first.number} – ${last.number} · ${plural(count, "actividad", "actividades")}`,
+    detail: `Días ${first.number} – ${last.number} · ${view === "mio" ? "tus " : ""}${plural(count, "actividad", "actividades")}`,
   };
 }
 

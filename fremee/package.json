@@ -24,6 +24,7 @@
     "test:participantes": "node tests/participants.test.mts",
     "test:quien-va": "node tests/who-goes.test.mts",
     "test:proponer": "node tests/group-proposal.test.mts",
+    "test:solo-lo-mio": "node tests/itinerary-view.test.mts",
     "test:marcadores": "node tests/map-stop-markers.test.mts",
     "test:senales-plan": "node tests/plan-signs.test.mts"
   },

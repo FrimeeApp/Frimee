@@ -10,7 +10,9 @@ import { ACTIVITY_TYPE_OPTIONS, TRANSPORT_LLEGADA, TRANSPORT_MAP } from "@/app/(
 import { activityDone, hhmm, spanPill, spanRangeText, startsInMinutes, type Span } from "./itineraryModel";
 import { NowLine } from "./parts";
 import { WhoGoesBadge } from "@/components/plans/participants/WhoGoes";
-import { goingIds, sharesPeople } from "@/components/plans/participants/participantsModel";
+import { goesMe, goingIds, sharesPeople, type ItineraryView } from "@/components/plans/participants/participantsModel";
+import { GroupFold } from "./GroupFold";
+import type { MyLeg } from "./useMyLegs";
 import type { WhoGoesPerson } from "@/lib/who-goes";
 
 type Props = {
@@ -36,6 +38,16 @@ type Props = {
   onTransporteChange: (subplanId: number, transporte: string | null) => void;
   onEdit: (row: SubplanRow) => void;
   onAdd: () => void;
+  /** «Solo lo mío»: `items` son las mías y las abiertas sin responder. */
+  view?: ItineraryView;
+  /** Lo que no es mío ese día. */
+  groupOnly?: SubplanRow[];
+  /** Mi actividad anterior a cada una, y si coincide con la del grupo. */
+  myPrevious?: Map<number, { from: SubplanRow; sameAsGroup: boolean }>;
+  /** Trayectos calculados aparte, por actividad de llegada. */
+  myLegs?: Map<number, MyLeg>;
+  /** «No voy» a una actividad abierta. */
+  onDecline?: (row: SubplanRow) => Promise<void> | void;
 };
 
 const TIME_COL = "w-[54px] sm:w-[82px] shrink-0 pr-[var(--space-2)]";
@@ -49,18 +61,23 @@ function TypeIcon({ tipo, className }: { tipo: string; className?: string }) {
 export function DayTimeline({
   items, spans, readOnly, canEdit, live, pastDay, showNowLine, now, addLabel, people = [], meId, onJoin,
   editingTransporteId, onEditTransporte, onTransporteChange, onEdit, onAdd,
+  view = "grupo", groupOnly = [], myPrevious, myLegs, onDecline,
 }: Props) {
+  const mineView = view === "mio" && Boolean(meId);
   const memberIds = people.map((p) => p.id);
   const [joiningId, setJoiningId] = useState<number | null>(null);
-  const join = async (row: SubplanRow) => {
-    if (!onJoin || joiningId !== null) return;
-    setJoiningId(row.id);
+  const [decliningId, setDecliningId] = useState<number | null>(null);
+  const answer = async (row: SubplanRow, action: Props["onJoin"], setBusy: (id: number | null) => void) => {
+    if (!action || joiningId !== null || decliningId !== null) return;
+    setBusy(row.id);
     try {
-      await onJoin(row);
+      await action(row);
     } finally {
-      setJoiningId(null);
+      setBusy(null);
     }
   };
+  const join = (row: SubplanRow) => answer(row, onJoin, setJoiningId);
+  const canJoin = Boolean(onJoin) && !readOnly && !pastDay;
   // Days already lived keep the pencil but not «Añadir actividad».
   const showAdd = !readOnly && canEdit && !pastDay;
   // The «Ahora» line goes before the first activity still to start.
@@ -77,9 +94,19 @@ export function DayTimeline({
     <div className="relative pl-0">
       {items.map((s, idx) => {
         const isLast = idx === items.length - 1;
-        const nextItem = !isLast ? items[idx + 1] : null;
+        const nextRow = !isLast ? items[idx + 1] : null;
+        // «Solo lo mío»: el trayecto va de mi actividad anterior a la siguiente mía, aunque haya una abierta entre medias.
+        const mine = mineView && nextRow && goesMe(nextRow, meId!) ? myPrevious?.get(nextRow.id) : undefined;
+        // Un trayecto distinto del grupo se enseña con sus propios datos y no se edita desde aquí.
+        const ownLeg = Boolean(mine && !mine.sameAsGroup);
+        const computed = ownLeg ? myLegs?.get(nextRow!.id) : undefined;
+        const nextItem = ownLeg
+          ? { ...nextRow!, duracion_viaje: computed?.duracion ?? null, distancia_viaje: computed?.distancia ?? null }
+          : nextRow;
+        const legReadOnly = readOnly || ownLeg;
         const nextTransporte = nextItem ? TRANSPORT_MAP[nextItem.transporte_llegada ?? ""] : null;
-        const routeOrigin = s.ubicacion_fin_nombre ?? s.ubicacion_nombre ?? "";
+        const origin = mine?.from ?? s;
+        const routeOrigin = origin.ubicacion_fin_nombre ?? origin.ubicacion_nombre ?? "";
         const routeDestination = nextItem?.ubicacion_nombre ?? "";
         // En avión o barco no hay ruta por carretera: ni enlace a Maps ni a Waze.
         const byRoad = !nextTransporte || nextTransporte.googleMode !== null;
@@ -90,12 +117,13 @@ export function DayTimeline({
         const hasTravelMeta = !!(nextItem?.duracion_viaje || nextItem?.distancia_viaje);
         const span = spans.get(s.id);
         // Sin nadie que vaya de una a otra no hay trayecto: ni «¿Cómo llegas?» ni línea en el mapa.
-        const connected = !nextItem || sharesPeople(s, nextItem);
+        const connected = !nextItem || (mineView ? Boolean(mine) : sharesPeople(s, nextItem));
         // Quién va: si no vas, el nodo pasa a anillo gris (la marca no depende solo del color: lleva «Tú no vas»).
         const goingList = goingIds(s, memberIds);
         const notMine = Boolean(meId) && memberIds.includes(meId!) && !goingList.includes(meId!);
         const done = (live || pastDay) && activityDone(s, now);
         const soon = s.id === soonId ? startsInMinutes(s, now) : null;
+        const pendingOpen = mineView && notMine;
 
         return (
           <Fragment key={s.id}>
@@ -131,7 +159,7 @@ export function DayTimeline({
                       <TypeIcon tipo={s.tipo} className="size-[14px]" />
                     </div>
                   ) : (
-                    <div className={`relative z-10 mt-[2px] flex h-[24px] w-[24px] items-center justify-center rounded-full border-[2px] bg-app ${notMine ? "border-[var(--border-strong)]" : "border-primary-token"}`}>
+                    <div className={`relative z-10 mt-[2px] flex h-[24px] w-[24px] items-center justify-center rounded-full border-[2px] bg-app ${pendingOpen ? "border-dashed border-primary-token" : notMine ? "border-[var(--border-strong)]" : "border-primary-token"}`}>
                       {!notMine && <div className="h-[8px] w-[8px] rounded-full bg-primary-token" />}
                     </div>
                   )}
@@ -184,15 +212,26 @@ export function DayTimeline({
                         </span>
                       )}
                       {/* Con el botón «Apuntarme» delante, «Tú no vas» sobra. */}
-                      <WhoGoesBadge people={people} value={goingList} meId={meId} hideNotGoing={Boolean(notMine && onJoin && !readOnly && !pastDay)} />
-                      {notMine && onJoin && !readOnly && !pastDay && (
+                      <WhoGoesBadge people={people} value={goingList} meId={meId} hideNotGoing={Boolean(notMine && canJoin)} />
+                      {notMine && canJoin && (
                         <button
                           type="button" className="wg wg-tbtn" style={{ minHeight: 32 }}
-                          disabled={joiningId !== null} aria-busy={joiningId === s.id || undefined}
+                          disabled={joiningId !== null || decliningId !== null} aria-busy={joiningId === s.id || undefined}
                           aria-label={`Apuntarme a ${s.titulo}`}
                           onClick={() => void join(s)}
                         >
                           {joiningId === s.id ? "Apuntándote…" : "Apuntarme"}
+                        </button>
+                      )}
+                      {pendingOpen && canJoin && onDecline && (
+                        <button
+                          type="button"
+                          className="min-h-[32px] px-[var(--space-1)] text-caption font-[var(--fw-semibold)] text-muted transition-colors hover:text-app disabled:opacity-60"
+                          disabled={joiningId !== null || decliningId !== null} aria-busy={decliningId === s.id || undefined}
+                          aria-label={`No voy a ${s.titulo}`}
+                          onClick={() => void answer(s, onDecline, setDecliningId)}
+                        >
+                          No voy
                         </button>
                       )}
                     </div>
@@ -242,7 +281,7 @@ export function DayTimeline({
                     ) : null}
                   </div>
                   <div className="min-w-0 flex-1 self-center pl-[var(--space-3)]">
-                    {!readOnly && editingTransporteId === nextItem.id ? (
+                    {!legReadOnly && editingTransporteId === nextItem.id ? (
                       <div className="flex flex-wrap gap-[var(--space-2)]">
                         {TRANSPORT_LLEGADA.map((t) => (
                           <button
@@ -276,7 +315,7 @@ export function DayTimeline({
                             </>
                           );
                           const cls = `${hasTravelMeta ? "flex" : "hidden md:flex"} min-w-0 items-center gap-[6px] rounded-full border border-app bg-surface px-[var(--space-3)] py-[7px] text-caption text-muted md:border-0 md:bg-transparent md:px-0 md:py-0`;
-                          return readOnly ? (
+                          return legReadOnly ? (
                             <span className={cls}>{meta}</span>
                           ) : (
                             <button onClick={() => onEditTransporte(nextItem.id)} className={`${cls} transition-colors hover:text-primary-token`}>{meta}</button>
@@ -305,7 +344,7 @@ export function DayTimeline({
                           </a>
                         )}
                       </div>
-                    ) : !readOnly ? (
+                    ) : !legReadOnly ? (
                       <button onClick={() => onEditTransporte(nextItem.id)} className="text-caption text-muted transition-colors hover:text-primary-token">
                         + ¿Cómo llegas?
                       </button>
@@ -318,6 +357,20 @@ export function DayTimeline({
         );
       })}
       {nowIndex === items.length && items.length > 0 && <NowLine now={now} />}
+
+      {mineView && items.length === 0 && groupOnly.length > 0 && (
+        <p className="pb-[var(--space-3)] text-body-sm text-muted">No tienes actividades este día</p>
+      )}
+      {mineView && groupOnly.length > 0 && (
+        <GroupFold
+          rows={groupOnly}
+          people={people}
+          meId={meId!}
+          timeColumn={TIME_COL}
+          onJoin={canJoin ? (row) => void join(row) : undefined}
+          joiningId={joiningId}
+        />
+      )}
 
       {showAdd && (
         <button
