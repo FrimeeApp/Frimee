@@ -125,21 +125,26 @@ export async function fetchPlanUserRol(planId: number, userId: string): Promise<
 /** not_found · too_many_attempts (10 wrong codes in an hour) · not_allowed (removed from the plan). */
 export type JoinCodeError = "not_found" | "too_many_attempts" | "not_allowed";
 
-export async function fetchPlanByJoinCode(joinCode: string): Promise<{ plan: PlanByIdRow; planId: number; alreadyMember: boolean } | { error: JoinCodeError }> {
+/** approval: this plan lets you in only once an admin says yes · requested: you have already asked. */
+export type JoinPreview = { plan: PlanByIdRow; planId: number; alreadyMember: boolean; approval: boolean; requested: boolean };
+
+export async function fetchPlanByJoinCode(joinCode: string): Promise<JoinPreview | { error: JoinCodeError }> {
   const supabase = createBrowserSupabaseClient();
   const { data, error } = await supabase.rpc("fn_join_plan_by_code", { p_join_code: joinCode, p_preview_only: true });
   if (error) throw error;
-  const result = (typeof data === "string" ? JSON.parse(data) : data) as { plan_id?: number; plan?: PlanByIdRow; already_member?: boolean; error?: JoinCodeError };
+  const result = (typeof data === "string" ? JSON.parse(data) : data) as { plan_id?: number; plan?: PlanByIdRow; already_member?: boolean; approval?: boolean; requested?: boolean; error?: JoinCodeError };
   if (result.error || !result.plan || !result.plan_id) return { error: result.error ?? "not_found" };
-  return { plan: result.plan, planId: result.plan_id, alreadyMember: result.already_member ?? false };
+  return { plan: result.plan, planId: result.plan_id, alreadyMember: result.already_member ?? false, approval: result.approval ?? false, requested: result.requested ?? false };
 }
 
-export async function joinPlanByCode(joinCode: string): Promise<{ plan_id: number } | { error: string }> {
+/** pending: the plan asks for approval, so the request went to its admins. */
+export async function joinPlanByCode(joinCode: string): Promise<{ plan_id: number } | { pending: true } | { error: string }> {
   const supabase = createBrowserSupabaseClient();
   const { data, error } = await supabase.rpc("fn_join_plan_by_code", { p_join_code: joinCode, p_preview_only: false });
   if (error) throw error;
-  const result = (typeof data === "string" ? JSON.parse(data) : data) as { plan_id?: number; error?: string };
+  const result = (typeof data === "string" ? JSON.parse(data) : data) as { plan_id?: number; approval?: boolean; error?: string };
   if (result.error) return { error: result.error };
+  if (result.approval) return { pending: true };
   return { plan_id: result.plan_id! };
 }
 

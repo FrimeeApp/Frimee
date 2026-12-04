@@ -26,6 +26,9 @@ export default function JoinPageClient() {
   const [planId, setPlanId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
+  // Plans where an admin has to say yes.
+  const [approval, setApproval] = useState(false);
+  const [requested, setRequested] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -36,6 +39,8 @@ export default function JoinPageClient() {
         if (result.alreadyMember) { router.replace(`/plans/${result.planId}`); return; }
         setPlan(result.plan);
         setPlanId(result.planId);
+        setApproval(result.approval);
+        setRequested(result.requested);
         setLoading(false);
       })
       .catch(() => { setError("No se pudo cargar el plan."); setLoading(false); });
@@ -51,7 +56,12 @@ export default function JoinPageClient() {
         setError(joinErrorText(result.error));
         return;
       }
-      router.replace(`/plans/${"plan_id" in result ? result.plan_id : planId}`);
+      if ("pending" in result) {
+        setApproval(true);
+        setRequested(true);
+        return;
+      }
+      router.replace(`/plans/${result.plan_id ?? planId}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : (err as { message?: string } | null)?.message ?? "";
       if (msg.startsWith("Regístrate")) toast("Regístrate para hacerlo", "info");
@@ -145,14 +155,24 @@ export default function JoinPageClient() {
 
         {/* CTA */}
         <div className="px-5 py-4">
-          <button
-            type="button"
-            onClick={() => void handleJoin()}
-            disabled={joining}
-            className={`w-full rounded-full bg-[var(--text-primary)] py-3 text-body-sm font-[var(--fw-semibold)] text-contrast-token transition-opacity hover:opacity-80 disabled:opacity-50 ${user?.is_anonymous ? "opacity-60" : ""}`}
-          >
-            {joining ? "Uniéndose..." : "Unirse al plan"}
-          </button>
+          {requested ? (
+            <div role="status" className="text-center">
+              <p className="text-body-sm font-[var(--fw-semibold)] text-app">Solicitud enviada</p>
+              <p className="mt-1 text-[14px] text-muted">Entrarás cuando un admin la acepte.</p>
+              <button type="button" onClick={() => router.replace("/calendar")} className="mt-2 min-h-11 px-3 text-body-sm font-[var(--fw-semibold)] text-primary-token">
+                Ir al inicio
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleJoin()}
+              disabled={joining}
+              className={`w-full rounded-full bg-[var(--text-primary)] py-3 text-body-sm font-[var(--fw-semibold)] text-contrast-token transition-opacity hover:opacity-80 disabled:opacity-50 ${user?.is_anonymous ? "opacity-60" : ""}`}
+            >
+              {approval ? (joining ? "Enviando..." : "Pedir unirme") : joining ? "Uniéndose..." : "Unirse al plan"}
+            </button>
+          )}
         </div>
       </div>
     </div>

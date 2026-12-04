@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ADMINS_ONLY, OPEN, adminNames, adminsOnlyCount, blockedPlans, planCan, visibleBlocks } from "../src/components/plans/permissions/permissionsModel.ts";
+import { ADMINS_ONLY, OPEN, adminNames, adminsOnlyCount, blockedPlans, planCan, startsOpen, visibleBlocks } from "../src/components/plans/permissions/permissionsModel.ts";
 
 test("por defecto todos crean y editan, y borra quien lo creó", () => {
   const may = planCan(OPEN, false, "yo");
@@ -39,8 +39,8 @@ test("al elegir plan solo salen donde puedo añadir", () => {
 
 test("ajustes: solo se ven los que ya funcionan, por bloques", () => {
   assert.deepEqual(visibleBlocks().map((g) => [g.block, g.rows.map((r) => r.key)]), [
-    ["Gente", ["invitar"]],
-    ["Plan y actividades", ["crear", "editar", "borrar"]],
+    ["Gente", ["invitar", "entrar"]],
+    ["Plan y actividades", ["crear", "editar", "borrar", "nuevas"]],
     ["Dinero", ["gastos"]],
     ["Extras", ["frimee"]],
   ]);
@@ -57,4 +57,11 @@ test("invitar es de los admins salvo que el plan diga «todos»", () => {
     { planId: 3, isAdmin: true, permissions: {} },
   ]);
   assert.deepEqual([...blocked.invite], [1]);
+});
+
+test("actividades nuevas: abiertas solo si el plan lo dice, y nunca transporte ni alojamiento", () => {
+  assert.equal(startsOpen(OPEN, "ACTIVIDAD"), false);
+  const abierto = { ...OPEN, nuevas: "abierta" as const };
+  assert.deepEqual(["ACTIVIDAD", "RESTAURANTE", "OTRO", null].map((t) => startsOpen(abierto, t)), [true, true, true, true]);
+  assert.deepEqual(["VUELO", "COCHE", "HOTEL"].map((t) => startsOpen(abierto, t)), [false, false, false]);
 });

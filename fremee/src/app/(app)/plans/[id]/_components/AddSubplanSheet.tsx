@@ -24,6 +24,7 @@ import { useToast } from "@/components/ui/Toaster";
 import { itineraryDayId } from "@/components/plans/itinerary/Itinerary";
 import { useAuth } from "@/providers/AuthProvider";
 import { WhoGoes, WhoGoesBadge } from "@/components/plans/participants/WhoGoes";
+import { startsOpen } from "@/components/plans/permissions/permissionsModel";
 import { OverlapNotice } from "@/components/plans/participants/OverlapNotice";
 import { fetchSolapesEndpoint, setParticipanteEndpoint } from "@/services/api/endpoints/participantes.endpoint";
 import { ParticipantsSection, participantsErrorText, type ParticipantsExpenses } from "@/components/plans/participants/ParticipantsSection";
@@ -274,6 +275,8 @@ export type AddSheetProps = {
   canDeleteExpenses?: boolean;
   /** What to confirm before it loses its day (it has expenses). */
   moveWarning?: string;
+  /** «Actividades nuevas»: what the plan says about who goes to a new one. */
+  newActivities?: "todos" | "abierta";
   /** Para «Quién va» al editar: solo un admin añade o quita a otras personas. */
   isAdmin?: boolean;
   /** Gastos de esta actividad, para el aviso al salir. */
@@ -286,7 +289,7 @@ export function AddSubplanSheet({
   planId, planStartDate, planEndDate, planTitle, subplanes,
   onClose, onSaved, onDeleted, gastosCount = 0, initialTitulo, initialHora, initialTipo, initialUbicacion, initialDate, initialSubplan,
   isAdmin = false, activityExpenses, onParticipantsChanged, initialStep,
-  idea = null, ideaMode, initialNoDay = false, ideas = [], onPickIdea, onIdeasChanged, canDelete = true, canDeleteExpenses = true, moveWarning,
+  idea = null, ideaMode, initialNoDay = false, ideas = [], onPickIdea, onIdeasChanged, canDelete = true, canDeleteExpenses = true, moveWarning, newActivities = "todos",
 }: AddSheetProps) {
   const scheduling = Boolean(idea) && ideaMode === "schedule";
   const editingIdea = Boolean(idea) && ideaMode === "edit";
@@ -368,8 +371,14 @@ export function AddSubplanSheet({
   const allIds = useMemo(() => people.map((p) => p.id), [people]);
   // Giving an idea a day proposes those interested, until someone picks.
   const [whoPicked, setWhoPicked] = useState(false);
-  const proposed = scheduling && idea && !whoPicked ? defaultGoing(idea, allIds) : participantes;
-  const whoGoesValue = proposed ?? allIds;
+  const byInterest = scheduling && idea && !whoPicked ? defaultGoing(idea, allIds) : null;
+  // «Se apunta quien quiera»: until someone picks, a new activity starts with only me.
+  const opensByDefault = !isEditing && startsOpen({ nuevas: newActivities }, tipo);
+  const onlyMe = opensByDefault && !whoPicked && !byInterest && Boolean(user?.id);
+  const proposed = whoPicked ? participantes : byInterest;
+  const whoGoesValue = onlyMe && user ? [user.id] : proposed ?? allIds;
+  // Said out loud when it differs from what the database would assume on its own.
+  const modo = onlyMe ? ("abierta" as const) : whoPicked && !proposed ? ("todos" as const) : undefined;
   const pickWho = (ids: string[]) => { setWhoPicked(true); setParticipantes(ids.length === allIds.length ? null : ids); };
   // Al editar: quién va ahora (lo que ya había, más lo que se cambie desde esta sección).
   const [goingOverride, setGoingOverride] = useState<string[] | null>(null);
@@ -566,7 +575,7 @@ export function AddSubplanSheet({
       };
 
       if (idea) {
-        await scheduleIdea(idea.id, { ...apiInput, ...(proposed ? { participantes: proposed } : {}) });
+        await scheduleIdea(idea.id, { ...apiInput, ...(proposed ? { participantes: proposed } : {}), ...(modo ? { modo } : {}) });
         onIdeasChanged?.();
         toast(`${apiInput.titulo} · ${fechaCorta(fecha)}`, "success", { label: "Ver", onClick: () => document.getElementById(itineraryDayId(fecha))?.scrollIntoView({ behavior: "smooth", block: "start" }) });
         requestClose();
@@ -581,7 +590,8 @@ export function AddSubplanSheet({
         const newId = await createSubplan({
           planId, ...apiInput,
           // Con todos marcados no se manda lista: la actividad queda en «todos» y los miembros nuevos entran solos.
-          ...(participantes ? { participantes } : {}),
+          ...(proposed ? { participantes: proposed } : {}),
+          ...(modo ? { modo } : {}),
         });
         saved = {
           id: newId, plan_id: planId, parent_subplan_id: null,
@@ -591,8 +601,8 @@ export function AddSubplanSheet({
           orden: 0, estado: "ACTIVO",
           creado_por_user_id: "", created_at: new Date().toISOString(),
           // Hasta que se recargue la lista, «todos» con la lista vacía se lee como «van todos».
-          participantes_modo: participantes ? "elegidos" : "todos",
-          participantes: participantes ? participantes.map((user_id) => ({ user_id, estado: "PARTICIPA" as const })) : [],
+          participantes_modo: onlyMe ? "abierta" : proposed ? "elegidos" : "todos",
+          participantes: onlyMe || proposed ? whoGoesValue.map((user_id) => ({ user_id, estado: "PARTICIPA" as const })) : [],
         };
       }
       onSaved(saved, initialSubplan ?? undefined);
@@ -930,6 +940,7 @@ export function AddSubplanSheet({
               {error && <p role="alert" className="wz-aviso">{error}</p>}
               {scheduling && (
                 <WhoGoes
+                  hint={opensByDefault ? "se apunta quien quiera" : undefined}
                   people={people} value={whoGoesValue} onChange={pickWho} meId={user?.id}
                   status={peopleStatus} onRetry={reloadPeople} activityTitle={titulo.trim() || undefined}
                 />
@@ -946,6 +957,7 @@ export function AddSubplanSheet({
               <WizardSummary items={summary} />
               {!isEditing && !noDay && (
                 <WhoGoes
+                  hint={opensByDefault ? "se apunta quien quiera" : undefined}
                   people={people}
                   value={whoGoesValue}
                   onChange={pickWho}
