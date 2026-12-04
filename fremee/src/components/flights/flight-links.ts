@@ -17,9 +17,9 @@ export function flightNotificationLabel(tipo: string, meta: FlightNoticeMeta): s
   switch (tipo) {
     case "vuelo_despegue": return "ha despegado.";
     case "vuelo_aterrizaje": return `ha aterrizado${meta.ciudad ? ` en ${meta.ciudad}` : ""}.`;
-    case "vuelo_retraso": return `tiene su vuelo con retraso${meta.hora_salida ? ` · ahora ${meta.hora_salida}` : ""}.`;
-    case "vuelo_cancelado": return "tiene su vuelo cancelado.";
-    case "vuelo_propio_retraso": return `Tu vuelo sale con retraso${meta.hora_salida ? ` · ahora ${meta.hora_salida}` : ""}.`;
+    case "vuelo_retraso": return `tiene el vuelo con retraso${meta.hora_salida ? ` y ahora sale a las ${meta.hora_salida}` : ""}.`;
+    case "vuelo_cancelado": return "tiene el vuelo cancelado.";
+    case "vuelo_propio_retraso": return `Tu vuelo sale con retraso${meta.hora_salida ? `, ahora a las ${meta.hora_salida}` : ""}.`;
     case "vuelo_propio_cancelado": return "Tu vuelo se ha cancelado.";
     default: return null;
   }

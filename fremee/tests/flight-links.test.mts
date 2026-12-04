@@ -27,9 +27,9 @@ test("textos del panel de avisos", () => {
   const meta = { hora_salida: "07:55", hora_llegada: "11:52", ciudad: "Nueva York" };
   assert.equal(flightNotificationLabel("vuelo_despegue", meta), "ha despegado.");
   assert.equal(flightNotificationLabel("vuelo_aterrizaje", meta), "ha aterrizado en Nueva York.");
-  assert.equal(flightNotificationLabel("vuelo_retraso", meta), "tiene su vuelo con retraso · ahora 07:55.");
-  assert.equal(flightNotificationLabel("vuelo_cancelado", meta), "tiene su vuelo cancelado.");
-  assert.equal(flightNotificationLabel("vuelo_propio_retraso", meta), "Tu vuelo sale con retraso · ahora 07:55.");
+  assert.equal(flightNotificationLabel("vuelo_retraso", meta), "tiene el vuelo con retraso y ahora sale a las 07:55.");
+  assert.equal(flightNotificationLabel("vuelo_cancelado", meta), "tiene el vuelo cancelado.");
+  assert.equal(flightNotificationLabel("vuelo_propio_retraso", meta), "Tu vuelo sale con retraso, ahora a las 07:55.");
   assert.equal(flightNotificationLabel("vuelo_propio_cancelado", meta), "Tu vuelo se ha cancelado.");
   assert.equal(flightNotificationLabel("like", meta), null);
 });

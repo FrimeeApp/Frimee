@@ -24,13 +24,13 @@ import { flightNotificationLabel, flightNotificationPath, type FlightNoticeMeta 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
 const TIPO_LABELS: Record<string, string> = {
-  follow: "empezó a seguirte.",
-  like: "le dio me gusta a tu plan.",
-  comment: "comentó tu plan.",
-  friend_request: "te envió una solicitud de amistad.",
-  friend_accept: "aceptó tu solicitud de amistad.",
-  plan_invite: "te invitó a un plan.",
-  mention: "te mencionó en un comentario.",
+  follow: "ha empezado a seguirte.",
+  like: "ha dado me gusta a tu plan.",
+  comment: "ha comentado tu plan.",
+  friend_request: "te ha enviado una solicitud de amistad.",
+  friend_accept: "ha aceptado tu solicitud de amistad.",
+  plan_invite: "te ha invitado a un plan.",
+  mention: "te ha mencionado en un comentario.",
 };
 
 const N_TILDE_WORDS: Record<string, string> = {
@@ -93,10 +93,10 @@ function pollDrawMeta(entityId: string | null): { href: string | null; label: st
     const meta = JSON.parse(entityId ?? "") as { chat_id?: string; mensaje_id?: string; chat_nombre?: string; opcion?: string };
     return {
       href: meta.chat_id ? `/messages?chat=${encodeURIComponent(meta.chat_id)}${meta.mensaje_id ? `&m=${encodeURIComponent(meta.mensaje_id)}` : ""}` : null,
-      label: `lanzó un sorteo en ${meta.chat_nombre ?? "un chat"}: ${meta.opcion ?? "…"}.`,
+      label: `ha hecho un sorteo en ${meta.chat_nombre ?? "un chat"} y ha salido ${meta.opcion ?? "…"}.`,
     };
   } catch {
-    return { href: null, label: "lanzó un sorteo." };
+    return { href: null, label: "ha hecho un sorteo." };
   }
 }
 
@@ -126,27 +126,44 @@ function actividadMeta(tipo: string, entityId: string | null, sinAutor = false):
   const concepto = m.concepto ?? "un gasto";
   const plan = m.plan_id ? `/plans/${m.plan_id}` : null;
   const gastos = plan ? `${plan}?tab=gastos` : null;
-  const verbo = m.accion === "apuntado" ? "se apuntó a" : "salió de";
   switch (tipo) {
     case "actividad_apuntado": return { href: plan, label: `se ha apuntado a ${actividad}.` };
-    case "actividad_salio": return { href: plan, label: `ha salido de ${actividad}.` };
-    case "actividad_anadido": return { href: plan, label: `te añadió a ${actividad}${m.cuando ? ` · ${m.cuando}` : ""}.` };
+    case "actividad_salio": return { href: plan, label: `ya no va a ${actividad}.` };
+    case "actividad_anadido": return { href: plan, label: `te ha añadido a ${actividad}${m.cuando ? `, que es el ${m.cuando}` : ""}.` };
     case "actividad_quitado": return { href: plan, label: `te ha quitado de ${actividad}.` };
     case "actividad_sin_fecha": {
       const suyos = !m.gastos ? "" : m.gastos === 1
-        ? ` Su gasto de ${formatMoney(m.total ?? 0)} se queda con ella.`
-        : ` Sus gastos (${formatMoney(m.total ?? 0)}) se quedan con ella.`;
-      return { href: m.gastos ? gastos : plan, label: `ha pasado ${actividad} a Sin fecha.${suyos}` };
+        ? ` Su gasto de ${formatMoney(m.total ?? 0)} sigue apuntado.`
+        : ` Sus gastos, ${formatMoney(m.total ?? 0)} en total, siguen apuntados.`;
+      return { href: m.gastos ? gastos : plan, label: `ha dejado ${actividad} sin fecha.${suyos}` };
     }
-    case "gasto_revisar": return { href: gastos, label: `${m.accion === "apuntado" ? "se ha apuntado a" : "ha salido de"} ${actividad}. Revisa el reparto de «${concepto}».` };
+    case "gasto_revisar": return { href: gastos, label: `${m.accion === "apuntado" ? "se ha apuntado a" : "ya no va a"} ${actividad}. Mira cómo se reparte «${concepto}».` };
     default: {
-      // gasto_recalculado: con autor («Ana salió de …») o, si es para quien se ha movido, sin él.
-      const cifras = typeof m.importe_antes === "number" && typeof m.importe_despues === "number"
-        ? `: de ${formatMoney(m.importe_antes)} a ${formatMoney(m.importe_despues)} por persona`
-        : "";
-      return { href: gastos, label: `${verbo} ${actividad} y cambia el reparto de «${concepto}»${cifras}.` };
+      // gasto_recalculado: con autor («Ana ya no va a …») o, si es para quien se ha movido, sin él (firma Frimee).
+      const apuntado = m.accion === "apuntado";
+      const motivo = sinAutor
+        ? `te avisa de que, como ${apuntado ? "te has apuntado a" : "ya no vas a"} ${actividad}`
+        : `${apuntado ? "se ha apuntado a" : "ya no va a"} ${actividad}, así que`;
+      const cambio = typeof m.importe_antes === "number" && typeof m.importe_despues === "number"
+        ? `«${concepto}» pasa de ${formatMoney(m.importe_antes)} a ${formatMoney(m.importe_despues)} por persona`
+        : `cambia el reparto de «${concepto}»`;
+      return { href: gastos, label: `${motivo}${sinAutor ? "," : ""} ${cambio}.` };
     }
   }
+}
+
+/** idea_nueva / idea_borrada («Sin fecha»): entity_id = {plan_id, plan_titulo, idea, total?}. */
+function ideaMeta(tipo: string, entityId: string | null): { href: string | null; label: string } {
+  let m: { plan_id?: string; plan_titulo?: string; idea?: string; total?: number } = {};
+  try {
+    m = JSON.parse(entityId ?? "") as typeof m;
+  } catch {
+    /* sin datos: el texto sale genérico */
+  }
+  const href = m.plan_id ? `/plans/${m.plan_id}?ideas=1` : null;
+  if (tipo === "idea_borrada") return { href, label: `ha borrado ${m.idea ? `tu idea «${m.idea}»` : "una idea tuya"}${m.plan_titulo ? ` de ${m.plan_titulo}` : ""}.` };
+  const total = m.total ?? 1;
+  return { href, label: `ha apuntado ${total > 1 ? `${total} ideas nuevas` : `la idea «${m.idea ?? "sin nombre"}»`}${m.plan_titulo ? ` en ${m.plan_titulo}` : ""}.` };
 }
 
 /**
@@ -163,19 +180,19 @@ function propuestaMeta(tipo: string, entityId: string | null): { href: string | 
   const href = m.plan_id ? `/plans/${m.plan_id}?tab=chat` : null;
   const titulo = m.titulo ?? "una propuesta";
   const cuenta = typeof m.si === "number" && typeof m.no === "number" ? `${m.si} a ${m.no}` : "";
-  const sujeto = m.objeto === "fechas" ? "Las fechas del plan" : `«${titulo}»`;
+  const sujeto = m.objeto === "fechas" ? "El cambio de fechas" : `«${titulo}»`;
   if (tipo === "propuesta_nueva") {
     const que = m.objeto === "fechas" ? "cambiar las fechas del plan"
       : m.objeto === "nombre" ? `llamar al plan «${titulo}»`
-      : m.tipo === "abierta" ? `${titulo} · se apunta quien quiera` : titulo;
+      : m.tipo === "abierta" ? `${titulo}, para quien quiera apuntarse` : titulo;
     return { href, label: `propone ${que}.` };
   }
   if (tipo === "propuesta_recordatorio") {
-    return { href, label: `espera tu respuesta sobre ${m.objeto === "fechas" ? "las fechas del plan" : `«${titulo}»`}.` };
+    return { href, label: `está esperando tu voto sobre ${m.objeto === "fechas" ? "las fechas del plan" : `«${titulo}»`}.` };
   }
-  if (m.resultado === "aprobada") return { href, label: `${sujeto} sale adelante${cuenta ? ` · ${cuenta}` : ""}.` };
-  if (m.resultado === "empate") return { href, label: `${sujeto}: empate${cuenta ? ` (${cuenta})` : ""}. El plan sigue igual.` };
-  return { href, label: `${sujeto} no sale adelante${cuenta ? ` · ${cuenta}` : ""}. El plan sigue igual.` };
+  if (m.resultado === "aprobada") return { href, label: `${sujeto} sale adelante${cuenta ? ` por ${cuenta}` : ""}.` };
+  if (m.resultado === "empate") return { href, label: `${sujeto} ha quedado en empate${cuenta ? ` (${cuenta})` : ""}, así que el plan sigue igual.` };
+  return { href, label: `${sujeto} no sale adelante${cuenta ? ` (${cuenta})` : ""}, así que el plan sigue igual.` };
 }
 
 /** pago_marcado / pago_confirmado / pago_rechazado: entity_id = {plan_id, plan_titulo, importe, pago_id}. */
@@ -191,7 +208,7 @@ function pagoMeta(tipo: string, entityId: string | null): { href: string; label:
   }
   if (tipo === "pago_marcado") return { href: "/mis-gastos", label: `te ha marcado un pago${importe}${plan}.` };
   if (tipo === "pago_confirmado") return { href: "/mis-gastos", label: `ha confirmado tu pago${importe}${plan}.` };
-  return { href: "/mis-gastos", label: `dice que no ha recibido tu pago${importe}${plan}. La deuda vuelve.` };
+  return { href: "/mis-gastos", label: `dice que no ha recibido tu pago${importe}${plan}, así que sigue pendiente.` };
 }
 
 function recordatorioLabel(entityId: string | null): string {
@@ -200,8 +217,8 @@ function recordatorioLabel(entityId: string | null): string {
     const plan = meta.plan_titulo ? ` en ${meta.plan_titulo}` : "";
     const deuda = (meta.importe ?? 0) > 0.01;
     const tareas = meta.has_tasks;
-    if (deuda && tareas) return normalizeNotificationText(`te recuerda que le debes ${meta.importe!.toFixed(2)}€ y tienes tareas pendientes${plan}.`);
-    if (deuda) return normalizeNotificationText(`te recuerda que todavía le debes ${meta.importe!.toFixed(2)}€${plan}.`);
+    if (deuda && tareas) return normalizeNotificationText(`te recuerda que le debes ${formatMoney(meta.importe!)} y que tienes tareas pendientes${plan}.`);
+    if (deuda) return normalizeNotificationText(`te recuerda que todavía le debes ${formatMoney(meta.importe!)}${plan}.`);
     return normalizeNotificationText(`te recuerda que tienes tareas pendientes${plan}.`);
   } catch {
     return "te ha enviado un recordatorio.";
@@ -300,7 +317,8 @@ export function NotifItem({
   // Participantes por actividad: el aviso de gasto para quien se ha movido llega sin autor y se firma como Frimee.
   const actividad = n.tipo.startsWith("actividad_") || n.tipo.startsWith("gasto_")
     ? actividadMeta(n.tipo, n.entity_id, !n.actor_id)
-    : n.tipo.startsWith("propuesta_") ? propuestaMeta(n.tipo, n.entity_id) : null;
+    : n.tipo.startsWith("propuesta_") ? propuestaMeta(n.tipo, n.entity_id)
+    : n.tipo.startsWith("idea_") ? ideaMeta(n.tipo, n.entity_id) : null;
   const comoFrimee = n.tipo === "recordatorio_deuda" || n.tipo === "sello_nuevo" || n.tipo.startsWith("vuelo_propio_")
     || (n.tipo === "gasto_recalculado" && !n.actor_id) || n.tipo === "propuesta_resultado";
   const router = useRouter();
