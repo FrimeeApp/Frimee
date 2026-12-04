@@ -56,6 +56,7 @@ import { buildItinerary, isUntimed, localDayKey, tripProgressText } from "@/comp
 import { MapPlaceholder, WhenVisible } from "@/components/plans/itinerary/parts";
 import { LeftoverIdeas, SinFechaCard, SinFechaRow, SinFechaSheet, type IdeaHandlers } from "@/components/plans/ideas/SinFecha";
 import { useIdeas } from "@/components/plans/ideas/useIdeas";
+import { DiscardChangesDialog } from "@/components/ui/DiscardChangesDialog";
 import { useIdeaDelete } from "@/components/plans/ideas/useIdeaDelete";
 import { markParkedExpenses, moveWithExpensesText } from "@/components/plans/ideas/ideasModel";
 import { PlanSettingsSheet } from "@/components/plans/permissions/PlanSettingsSheet";
@@ -427,6 +428,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     setFabFiles(files);
   };
   const [showPublishModal, setShowPublishModal] = useState(false);
+  const [ideasOpen, setIdeasOpen] = useState(false);
 
   useEffect(() => {
     const tab = searchParams.get("tab");
@@ -454,6 +456,16 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
         const nextQuery = nextParams.toString();
         router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, { scroll: false });
       }
+    }
+
+    // From an idea's notification: «Sin fecha» opens.
+    if (searchParams.get("ideas") === "1" && plan) {
+      setActiveTab("itinerario");
+      if (!isPast) setIdeasOpen(true);
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("ideas");
+      const nextQuery = nextParams.toString();
+      router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, { scroll: false });
     }
 
     // From a chat message («Añadir al plan»): the add sheet with its title already written.
@@ -868,7 +880,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
   const { hidden: hiddenIdeas, remove: removeIdea } = useIdeaDelete(reloadIdeas);
   const visibleIdeas = useMemo(() => ideas.filter((i) => !hiddenIdeas.has(i.id)), [ideas, hiddenIdeas]);
   const { people: planPeople } = usePlanPeople(Number(id));
-  const [ideasOpen, setIdeasOpen] = useState(false);
+  const [ideaToDelete, setIdeaToDelete] = useState<IdeaRow | null>(null);
   const [ideaSheet, setIdeaSheet] = useState<{ idea?: IdeaRow; mode?: "edit" | "schedule"; noDay?: boolean } | null>(null);
   const openIdeaSheet = (config: NonNullable<typeof ideaSheet>, dateKey?: string) => {
     setIdeasOpen(false);
@@ -887,7 +899,12 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     onToggleInterest: (idea) => { if (user) toggleInterest(idea, user.id); },
     onSchedule: (idea) => openIdeaSheet({ idea, mode: "schedule" }),
     onEdit: (idea) => openIdeaSheet({ idea, mode: "edit" }),
-    onDelete: removeIdea,
+    // Someone else's idea (an admin deleting it): ask first, they get a notice.
+    onDelete: (idea) => {
+      const author = idea.creado_por_user_id;
+      if (author && author !== user?.id && planPeople.some((p) => p.id === author)) setIdeaToDelete(idea);
+      else removeIdea(idea);
+    },
   };
 
   // Auto-select today if within plan range, else first day with subplanes
@@ -1847,6 +1864,18 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
           </button>
         </div>
       )}
+
+      <DiscardChangesDialog
+        open={ideaToDelete !== null}
+        title="Borrar idea"
+        message={`«${ideaToDelete?.titulo ?? ""}» es una idea de ${planPeople.find((p) => p.id === ideaToDelete?.creado_por_user_id)?.nombre.split(" ")[0] ?? "otra persona"}. Si la borras, le llegará un aviso.`}
+        confirmLabel="Borrar"
+        onCancel={() => setIdeaToDelete(null)}
+        onDiscard={() => {
+          if (ideaToDelete) removeIdea(ideaToDelete);
+          setIdeaToDelete(null);
+        }}
+      />
 
       {ideasOpen && !isPast && (
         <SinFechaSheet ideas={visibleIdeas} h={ideaHandlers} onClose={() => setIdeasOpen(false)} onAdd={canCreate ? () => openIdeaSheet({ noDay: true }) : undefined} />
