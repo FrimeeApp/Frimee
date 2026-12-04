@@ -1866,6 +1866,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
             fetchSubplanes(plan.id).then(applyLoadedSubplanes).catch(console.error);
           }}
           canDelete={!editingSubplan || may.delete(editingSubplan.creado_por_user_id)}
+          newActivities={permissions.nuevas}
           canDeleteExpenses={isAdmin || !editingSubplan || gastos.every((g) => g.subplan_id !== editingSubplan.id || g.created_by_user_id === user?.id)}
           planId={plan.id}
           planStartDate={plan.inicio_at}

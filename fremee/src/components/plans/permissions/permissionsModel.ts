@@ -5,19 +5,21 @@ export type PlanPermissions = {
   borrar: "creador" | "admins";
   gastos: "todos" | "admins";
   invitar: "todos" | "admins";
+  entrar: "directa" | "aprobacion";
+  nuevas: "todos" | "abierta";
 };
 
 export type PermissionKey = keyof PlanPermissions;
 
-export const OPEN: PlanPermissions = { crear: "todos", editar: "todos", borrar: "creador", gastos: "todos", invitar: "admins" };
-export const ADMINS_ONLY: PlanPermissions = { crear: "admins", editar: "admins", borrar: "admins", gastos: "admins", invitar: "admins" };
+export const OPEN: PlanPermissions = { crear: "todos", editar: "todos", borrar: "creador", gastos: "todos", invitar: "admins", entrar: "directa", nuevas: "todos" };
+export const ADMINS_ONLY: PlanPermissions = { crear: "admins", editar: "admins", borrar: "admins", gastos: "admins", invitar: "admins", entrar: "aprobacion", nuevas: "abierta" };
 
 /*
  * «Ajustes del plan»: one line per setting. `enabled` says whether it works yet; the others stay hidden until they
  * are programmed. Later (no redesign needed): approving who joins by link, the invite link, who edits the plan,
  * who uploads photos.
  */
-export type SettingKey = PermissionKey | "nuevas" | "propuestas" | "tareas" | "frimee";
+export type SettingKey = PermissionKey | "propuestas" | "tareas" | "frimee";
 export type SettingBlock = "Gente" | "Plan y actividades" | "Dinero" | "Propuestas" | "Extras";
 
 export type SettingDef = {
@@ -41,10 +43,11 @@ const ON = { value: "si", label: "Activado" };
 
 export const SETTINGS: SettingDef[] = [
   { key: "invitar", block: "Gente", label: "Quién invita", options: [ADMINS, ALL], kind: "menu", enabled: true },
+  { key: "entrar", block: "Gente", label: "Entrar con el enlace", options: [{ value: "directa", label: "Entra directamente" }, { value: "aprobacion", label: "Lo aprueba un admin" }], kind: "menu", enabled: true },
   { key: "crear", block: "Plan y actividades", label: "Añadir actividades e ideas", options: [ALL, ADMINS], kind: "menu", master: true, enabled: true },
   { key: "editar", block: "Plan y actividades", label: "Editar y poner o quitar día", options: [ALL, ADMINS], kind: "menu", master: true, enabled: true },
   { key: "borrar", block: "Plan y actividades", label: "Borrar actividades e ideas", options: [{ value: "creador", label: "Quien lo creó y admins" }, ADMINS], kind: "menu", master: true, enabled: true },
-  { key: "nuevas", block: "Plan y actividades", label: "Actividades nuevas", options: [{ value: "todos", label: "Va todo el grupo" }, { value: "abierta", label: "Se apunta quien quiera" }], kind: "menu", enabled: false },
+  { key: "nuevas", block: "Plan y actividades", label: "Actividades nuevas", options: [{ value: "todos", label: "Va todo el grupo" }, { value: "abierta", label: "Se apunta quien quiera" }], kind: "menu", enabled: true },
   { key: "gastos", block: "Dinero", label: "Añadir gastos", options: [ALL, ADMINS], kind: "menu", master: true, enabled: true },
   { key: "propuestas", block: "Propuestas", label: "Propuestas aprobadas", options: [{ value: "auto", label: "Se aplican solas" }, { value: "admin", label: "Esperan al admin" }], kind: "menu", enabled: false },
   { key: "tareas", block: "Extras", label: "Tablero de tareas", options: [OFF, ON], kind: "switch", help: "Añade la pestaña Tareas al plan", enabled: false },
@@ -74,6 +77,12 @@ export function planCan(p: PlanPermissions, isAdmin: boolean, meId: string) {
     delete: (creatorId: string | null | undefined) => isAdmin || (p.borrar !== "admins" && Boolean(meId) && creatorId === meId),
   };
 }
+
+/** Transport and lodging are everyone's, whatever «Actividades nuevas» says. Same list as the database. */
+const FOR_EVERYONE = new Set(["VUELO", "TREN", "BUS", "BARCO", "COCHE", "HOTEL"]);
+
+/** Whether a new activity of this kind starts with only its creator going. */
+export const startsOpen = (p: Pick<PlanPermissions, "nuevas">, tipo: string | null) => p.nuevas === "abierta" && !FOR_EVERYONE.has(tipo ?? "");
 
 /** «tú y Ana», «Ana, Clara y 2 más». */
 export function adminNames(admins: { id: string; nombre: string }[], meId: string): string {
