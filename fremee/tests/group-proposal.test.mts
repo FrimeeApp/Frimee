@@ -1,10 +1,7 @@
 // npm run test:proponer
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  byLine, canProposeToGroup, closePreview, finalLine, goingText, missingLabel, outcome, proposalPreview, tally, typeLabel,
-  type GroupProposalAnswer, type GroupProposalMoment,
-} from "../src/lib/group-proposal.ts";
+import { byLine, canProposeToGroup, closePreview, finalLine, goingText, missingLabel, outcome, proposalPreview, tally, typeLabel, type GroupProposalAnswer, type GroupProposalMoment, proposalPayload, proposeDays } from "../src/lib/group-proposal.ts";
 
 const ME = "t";
 const MEMBERS = [
@@ -92,4 +89,27 @@ test("validación del borrador", () => {
   assert.equal(validateDraft({ objeto: "fechas", tipo: "todos", inicio: "2026-11-28", fin: "2026-11-30" }, cur), "Son las mismas fechas que ya tiene el plan.");
   assert.equal(validateDraft({ objeto: "nombre", tipo: "todos", nombre: "Finde en la sierra" }, cur), "Es el mismo nombre que ya tiene el plan.");
   assert.equal(validateDraft({ objeto: "nombre", tipo: "todos", nombre: "Escapada a Cercedilla" }, cur), null);
+});
+
+test("sin día se puede votar «Para todos», no abrir la actividad", () => {
+  const current = { inicio: "2026-12-05", fin: "2026-12-07", nombre: "Lisboa" };
+  const base = { objeto: "actividad" as const, titulo: "Sintra", dia: "", hora: "", sitio: "" };
+  assert.equal(validateDraft({ ...base, tipo: "todos" }, current), null);
+  assert.equal(validateDraft({ ...base, tipo: "abierta" }, current), "Elige el día.");
+});
+
+test("lo que se guarda: sin día no lleva horas; con día y sin hora, una hora desde las 10", () => {
+  const plan = { inicio_at: "2026-12-05T09:00:00Z", fin_at: "2026-12-07T18:00:00Z" };
+  const base = { objeto: "actividad" as const, tipo: "todos" as const, titulo: "Sintra", hora: "", sitio: "" };
+  assert.deepEqual(proposalPayload({ ...base, dia: "" }, plan, 7), { titulo: "Sintra", lugar: "", lat: null, lng: null, idea_id: 7 });
+  const con = proposalPayload({ ...base, dia: "2026-12-06" }, plan);
+  assert.equal(Date.parse(con.fin_at as string) - Date.parse(con.inicio_at as string), 3_600_000);
+  assert.equal(new Date(con.inicio_at as string).getHours(), 10);
+  assert.equal("idea_id" in con, false);
+});
+
+test("los días del plan para elegir", () => {
+  const days = proposeDays("2026-12-05", "2026-12-07");
+  assert.deepEqual(days.map((d) => d.value), ["2026-12-05", "2026-12-06", "2026-12-07"]);
+  assert.equal(days[1].label, "Dom 6 dic · Día 2");
 });

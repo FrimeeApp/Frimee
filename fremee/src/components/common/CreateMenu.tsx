@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { CalendarPlus, ChevronRight, Link2, Map, Receipt, Search, UserPlus, Users } from "lucide-react";
+import { CalendarPlus, ChevronRight, Link2, Map, Receipt, Search, UserPlus, Users, Vote } from "lucide-react";
 import type { FeedPlanItemDto } from "@/services/api/dtos/plan.dto";
 import { isPlanFinished } from "@/lib/plan-dates";
 import type { BlockedPlans } from "@/components/plans/permissions/permissionsModel";
@@ -15,6 +15,8 @@ export type CreateMenuPlanContext = {
   canEdit: boolean;
   /** The plan's permissions: what of «crear» this person can do. */
   canActivity: boolean;
+  /** Whoever cannot add activities proposes them instead. */
+  onProponer?: () => void;
   canExpense: boolean;
   /** Admin of a plan that has not ended: may invite. */
   canInvite: boolean;
@@ -113,6 +115,7 @@ export default function CreateMenu(props: Props) {
     if (planContext) {
       const opts: Option[] = [];
       if (planContext.canEdit && planContext.canActivity) opts.push({ key: "actividad", label: "Actividad", shortcut: "A", icon: <CalendarPlus className={ICON} aria-hidden />, run: planContext.onActividad });
+      if (planContext.canEdit && !planContext.canActivity && planContext.onProponer) opts.push({ key: "actividad", label: "Proponer al grupo", shortcut: "A", icon: <Vote className={ICON} aria-hidden />, run: planContext.onProponer });
       if (planContext.canExpense) opts.push({ key: "gasto", label: "Gasto", shortcut: "G", icon: <Receipt className={ICON} aria-hidden />, run: planContext.onGasto });
       if (planContext.canInvite) opts.push({ key: "invitar", label: "Invitar", shortcut: "I", icon: <UserPlus className={ICON} aria-hidden />, run: planContext.onInvitar });
       if (opts.length > 0) out.push({ key: "plan", header: { text: `En este plan · ${planContext.title}`, live: false }, options: opts });

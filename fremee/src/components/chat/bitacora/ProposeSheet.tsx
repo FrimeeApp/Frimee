@@ -29,6 +29,10 @@ export type ProposeSheetProps = {
   days: Array<{ value: string; label: string }>;
   /** Lo que llega del mensaje o de @frimee. */
   initial?: { objeto?: GroupProposalObjeto; tipo?: GroupProposalTipo; titulo?: string; dia?: string; hora?: string; sitio?: string };
+  /** Se propone una idea de «Sin fecha»: solo actividad «Para todos», y sale sin día. */
+  idea?: boolean;
+  /** «Abierta» entra ya en el plan: no se ofrece a quien no puede crear actividades. */
+  allowOpen?: boolean;
   /** Campos que rellenó @frimee: llevan la pastilla «Sugerido» hasta que los cambias. */
   suggested?: Suggested[];
   busy?: boolean;
@@ -91,12 +95,13 @@ function TypeCard({ checked, locked, onSelect, title, text, mark }: {
  * fechas o nombre) y cómo se decide. Hoja en móvil y ventana en escritorio (Sheet). Solo grupos de 3 o más.
  */
 export function ProposeSheet({
-  onClose, memberCount, source, current, activityCount, days, initial, suggested = [], busy = false, error, onSubmit,
+  onClose, memberCount, source, current, activityCount, days, initial, idea = false, allowOpen = true, suggested = [], busy = false, error, onSubmit,
 }: ProposeSheetProps) {
   const [objeto, setObjeto] = useState<GroupProposalObjeto>(initial?.objeto ?? "actividad");
-  const [tipo, setTipo] = useState<GroupProposalTipo>(initial?.tipo ?? "abierta");
+  const canOpen = allowOpen && !idea;
+  const [tipo, setTipo] = useState<GroupProposalTipo>(canOpen ? initial?.tipo ?? "abierta" : "todos");
   const [titulo, setTitulo] = useState(initial?.titulo ?? "");
-  const [dia, setDia] = useState(initial?.dia && days.some((d) => d.value === initial.dia) ? initial.dia : days[0]?.value ?? "");
+  const [dia, setDia] = useState(initial?.dia && days.some((d) => d.value === initial.dia) ? initial.dia : idea ? "" : days[0]?.value ?? "");
   const [hora, setHora] = useState(initial?.hora ?? "");
   const [sitio, setSitio] = useState(initial?.sitio ?? "");
   const [coords, setCoords] = useState<Coords | null>(null);
@@ -152,7 +157,7 @@ export function ProposeSheet({
     >
       <p className="-mt-[4px] text-[13px] text-muted">{source}</p>
 
-      <div role="group" aria-label="Qué propones" className="mt-[12px] grid grid-cols-3 gap-[4px] rounded-[8px] bg-[var(--surface-2)] p-[4px]">
+      {!idea && <div role="group" aria-label="Qué propones" className="mt-[12px] grid grid-cols-3 gap-[4px] rounded-[8px] bg-[var(--surface-2)] p-[4px]">
         {OBJETOS.map(({ key, label, Icon }) => (
           <button
             key={key} type="button" aria-pressed={objeto === key} onClick={() => { setObjeto(key); setTried(false); }}
@@ -161,7 +166,7 @@ export function ProposeSheet({
             <Icon aria-hidden className="size-[15px]" />{label}
           </button>
         ))}
-      </div>
+      </div>}
 
       {objeto === "actividad" && (
         <>
@@ -176,15 +181,21 @@ export function ProposeSheet({
               <div className="wz">
                 <DaysPicker days={days.map((d) => d.value)} start={dia} end={null} range={false} busyDays={noBusy} onPick={(d) => { setDia(d); touch("dia"); }} />
               </div>
+              <button
+                type="button" aria-pressed={!dia} onClick={() => { setDia(""); setTipo("todos"); touch("dia"); }}
+                className={`mt-[8px] inline-flex min-h-11 items-center rounded-[8px] px-[14px] text-[14px] font-[var(--fw-semibold)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${!dia ? "border-2 border-[var(--primary)] bg-[var(--chat-me)] text-app" : "border border-[var(--border-strong,var(--border))] text-muted"}`}
+              >
+                Sin día
+              </button>
             </div>
-            <div>
+            {dia && <div>
               <label htmlFor={ids.hora} className={sheetLabel}>Hora{sug("hora") && <SugTag />}</label>
               <TimePicker
                 label="Hora" variant="box" placeholder="Elige la hora" value={hora} suggested={sug("hora") ? initial?.hora ?? null : null}
                 subtitle={days.find((d) => d.value === dia)?.label}
                 onChange={(v) => { setHora(v); touch("hora"); }}
               />
-            </div>
+            </div>}
             <div>
               <label htmlFor={ids.sitio} className={sheetLabel}>Sitio <span className="font-normal">· opcional</span>{sug("sitio") && <SugTag />}</label>
               <LocationAutocomplete
@@ -198,10 +209,12 @@ export function ProposeSheet({
           <div className="mt-[16px] border-t border-app pt-[14px]">
             <p className="text-[14px] font-[var(--fw-semibold)] text-app">¿Cómo lo decidís?</p>
             <div role="radiogroup" aria-label="Cómo lo decidís" className="mt-[8px] flex flex-col gap-[8px]">
-              <TypeCard checked={tipo === "abierta"} onSelect={() => setTipo("abierta")} mark="circle" title="Actividad abierta"
-                text="Se apunta quien quiera. Entra ya en el plan y tú quedas apuntado." />
+              {canOpen && (
+                <TypeCard checked={tipo === "abierta"} onSelect={() => { setTipo("abierta"); if (!dia) setDia(days[0]?.value ?? ""); }} mark="circle" title="Actividad abierta"
+                  text="Se apunta quien quiera. Entra ya en el plan y tú quedas apuntado." />
+              )}
               <TypeCard checked={tipo === "todos"} onSelect={() => setTipo("todos")} mark="diamond" title="Para todos"
-                text="Votáis sí o no. Entra en el plan si gana el sí entre quienes votan." />
+                text={dia ? "Votáis sí o no. Entra en el plan si gana el sí entre quienes votan." : "Votáis sí o no. Si gana el sí, queda en «Sin fecha» como aprobada."} />
             </div>
           </div>
         </>

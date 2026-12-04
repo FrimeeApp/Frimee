@@ -97,8 +97,8 @@ export function useGroupProposals(planId: number | null | undefined, people: Per
       const titulo = r.objeto === "actividad" ? p.titulo ?? "Actividad"
         : r.objeto === "nombre" ? "Cambiar el nombre del plan"
         : p.inicio_at && p.fin_at ? `Mover el viaje al ${tripRangeLabel(ymd(p.inicio_at), ymd(p.fin_at))}` : "Cambiar las fechas del plan";
-      const detalle = r.objeto === "actividad" && p.inicio_at
-        ? [diaCorto(p.inicio_at), hhmm(p.inicio_at), p.lugar].filter(Boolean).join(" · ") : null;
+      const detalle = r.objeto !== "actividad" ? null
+        : [...(p.inicio_at ? [diaCorto(p.inicio_at), hhmm(p.inicio_at)] : ["Sin día"]), p.lugar].filter(Boolean).join(" · ");
       const antes = r.objeto === "nombre" ? (typeof p.antes === "string" ? p.antes : null)
         : antesFechas ? tripRangeLabel(ymd(antesFechas.inicio_at), ymd(antesFechas.fin_at)) : null;
       const despues = r.objeto === "nombre" ? p.nombre ?? null
@@ -112,7 +112,7 @@ export function useGroupProposals(planId: number | null | undefined, people: Per
         type: "propuesta_grupo", tipo: r.tipo, objeto: r.objeto, titulo, detalle, antes, despues,
         propuesta_por: r.created_by, propuesta_por_nombre: autor?.nombre ?? "Alguien", estado: r.estado,
         si: r.votos_si ?? undefined, no: r.votos_no ?? undefined, closed_at: r.closed_at ?? undefined,
-        subplan_id: r.subplan_id, plan_dia: planDia,
+        subplan_id: r.subplan_id, plan_dia: planDia, sin_dia: r.objeto === "actividad" && !p.inicio_at,
       };
       const timeOf: Record<string, string> = {};
       const answers: GroupProposalAnswer[] = [];

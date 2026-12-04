@@ -350,7 +350,7 @@ function SealedProposal({ proposal: p, members, meId, onOpenInPlan }: GroupPropo
     >
       <p className={`flex items-center gap-[6px] text-[12px] font-[var(--fw-semibold)] tracking-[.02em] ${ok ? "text-[var(--chat-accent-text)]" : "text-muted"}`}>
         {ok ? <Check aria-hidden className="size-[14px]" strokeWidth={2.5} /> : <X aria-hidden className="size-[14px]" strokeWidth={2.5} />}
-        {ok ? SEALED_HEAD[p.objeto] : p.estado === "empate" ? "Empate · el plan sigue igual" : "No sale adelante · el plan sigue igual"}
+        {ok ? (p.sin_dia ? "Aprobada · en Sin fecha" : SEALED_HEAD[p.objeto]) : p.estado === "empate" ? "Empate · el plan sigue igual" : "No sale adelante · el plan sigue igual"}
       </p>
       <p className={`mt-[4px] break-words [font-family:var(--font-display-face)] text-[28px] leading-[32px] ${ok ? "text-app" : "text-muted"}`}>{title}</p>
       <p className="mt-[4px] text-[13px] text-muted">{meta}</p>
@@ -363,7 +363,7 @@ function SealedProposal({ proposal: p, members, meId, onOpenInPlan }: GroupPropo
               <Check aria-hidden className="size-[13px]" />En el plan · {p.plan_dia}
             </span>
           ) : <span />}
-          {onOpenInPlan && <button type="button" onClick={onOpenInPlan} className={PG_TEXT_OK}>{p.objeto === "actividad" ? "Ver en el itinerario" : "Ver el itinerario"}</button>}
+          {onOpenInPlan && <button type="button" onClick={onOpenInPlan} className={PG_TEXT_OK}>{p.sin_dia ? "Ver en Sin fecha" : p.objeto === "actividad" ? "Ver en el itinerario" : "Ver el itinerario"}</button>}
         </div>
       )}
     </section>

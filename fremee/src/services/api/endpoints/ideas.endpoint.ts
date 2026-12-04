@@ -19,6 +19,11 @@ export type IdeaRow = {
   subplan_id: number | null;
   creado_por_user_id: string | null;
   created_at: string;
+  /** The open vote on it («Proponer al grupo»). */
+  votacion_id: number | null;
+  /** The result that approved it: «Aprobada · 4 a 1». */
+  aprobada_si: number | null;
+  aprobada_no: number | null;
   /** «Me interesa». */
   interesados: string[];
 };
