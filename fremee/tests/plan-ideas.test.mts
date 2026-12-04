@@ -20,7 +20,10 @@ test("aviso al pasar a «Sin fecha»", () => {
 });
 
 test("lo que ha dicho el grupo: en votación manda sobre aprobada", () => {
-  assert.equal(ideaVote({ votacion_id: null, aprobada_si: null, aprobada_no: null }), null);
-  assert.equal(ideaVote({ votacion_id: null, aprobada_si: 4, aprobada_no: 1 })?.texto, "Aprobada · 4 a 1");
-  assert.equal(ideaVote({ votacion_id: 3, aprobada_si: 4, aprobada_no: 1 })?.texto, "En votación");
+  const v = (votacion_id: number | null, si: number | null, por_aceptar = false) =>
+    ideaVote({ votacion_id, por_aceptar, aprobada_si: si, aprobada_no: si === null ? null : 1 });
+  assert.equal(v(null, null), null);
+  assert.equal(v(null, 4)?.texto, "Aprobada · 4 a 1");
+  assert.equal(v(3, 4)?.texto, "En votación");
+  assert.equal(v(3, null, true)?.texto, "Falta un admin");
 });

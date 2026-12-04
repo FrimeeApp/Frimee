@@ -1,12 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, CalendarDays, Check, Info, Loader2, MoreHorizontal, Plus, RotateCw, Type, Undo2, Users, Vote, WifiOff, X } from "lucide-react";
+import { AlertCircle, CalendarDays, Check, Info, Loader2, MoreHorizontal, Plus, RotateCw, Type, Undo2, Users, Vote, WifiOff, X, Hourglass } from "lucide-react";
 import { AvatarStack } from "@/components/ui/AvatarStack";
-import {
-  byLine, closePreview, finalLine, goingText, missingLabel, tally, typeLabel,
-  type GroupProposalAnswer, type GroupProposalMoment,
-} from "@/lib/group-proposal";
+import { byLine, closePreview, finalLine, goingText, missingLabel, tally, typeLabel, type GroupProposalAnswer, type GroupProposalMoment, rejectedHead } from "@/lib/group-proposal";
 import { firstName } from "@/lib/who-goes";
 
 /** Botones de texto (po-sistema): sin relleno ni borde, 44 px de toque, foco con anillo. */
@@ -39,6 +36,8 @@ export type GroupProposalProps = {
   /** Solo quien propuso. */
   onCloseVoting?: () => void;
   onWithdraw?: () => void;
+  /** Solo admins, con la propuesta aprobada por el grupo y pendiente de aceptar. */
+  onDecide?: (aceptar: boolean) => void;
   /** «Ver en el itinerario» (aprobada o abierta). */
   onOpenInPlan?: () => void;
 };
@@ -50,6 +49,7 @@ export type GroupProposalProps = {
 export function GroupProposal(props: GroupProposalProps) {
   const { proposal: p } = props;
   if (p.estado === "retirada") return <WithdrawnLine p={p} meId={props.meId} time={props.time} />;
+  if (p.estado === "pendiente") return <PendingProposal {...props} />;
   if (p.estado !== "abierta") return <SealedProposal {...props} />;
   return p.tipo === "abierta" ? <OpenActivity {...props} /> : <OpenVote {...props} />;
 }
@@ -325,6 +325,61 @@ function OpenActivity({ proposal: p, time, members, answers, meId, sending, busy
   );
 }
 
+// ── aprobada por el grupo, falta un admin ─────────────────────────────────────
+
+function PendingProposal({ proposal: p, members, meId, busy, error, offline, onDecide, onWithdraw, onShowAnswers }: GroupProposalProps) {
+  const si = p.si ?? 0;
+  const no = p.no ?? 0;
+  const [confirm, setConfirm] = useState<null | "reject" | "withdraw">(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (confirm) confirmRef.current?.focus(); }, [confirm]);
+  const locked = !!busy || !!offline;
+  const title = p.objeto === "actividad" ? p.titulo : p.despues ?? p.titulo;
+
+  return (
+    <section aria-label={`${title}: aprobada por el grupo, falta un admin`} className="rounded-[8px] border border-app bg-[var(--surface)] px-[16px] pb-[4px] pt-[14px]">
+      <p className="flex items-center gap-[6px] text-[12px] font-[var(--fw-semibold)] tracking-[.02em] text-[var(--chat-accent-text)]">
+        <Hourglass aria-hidden className="size-[14px]" />Aprobada · falta que la acepte un admin
+      </p>
+      <p className="mt-[4px] break-words [font-family:var(--font-display-face)] text-[28px] leading-[32px] text-app">{title}</p>
+      {p.detalle && <p className="mt-[4px] text-[13px] text-muted">{p.detalle}</p>}
+      {p.objeto !== "actividad" && <BeforeAfter antes={p.antes} despues={p.despues} />}
+      <p className="mt-[4px] text-[13px] text-muted">{finalLine(p, meId)}</p>
+      <VoteBar si={si} no={no} total={Math.max(members.length, si + no)} closed />
+      {error && <ErrorRetry error={error} />}
+      {offline && onDecide && <OfflineNote verb="responder" />}
+      {confirm ? (
+        <div role="alertdialog" aria-label={confirm === "reject" ? "No aceptar la propuesta" : "Retirar propuesta"} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setConfirm(null); } }} className="mt-[10px] border-t border-app pt-[10px]">
+          <p className="text-[15px] font-[var(--fw-semibold)] text-app">{confirm === "reject" ? `¿No aceptar «${title}»?` : `¿Retirar «${title}»?`}</p>
+          <p className="mt-[4px] text-[13px] leading-[1.45] text-muted">El plan sigue igual. No se puede deshacer.</p>
+          <div className="flex justify-end gap-[12px]">
+            <button type="button" onClick={() => setConfirm(null)} className={PG_TEXT_MUTED}>Cancelar</button>
+            <button ref={confirmRef} type="button" disabled={locked} onClick={() => { setConfirm(null); if (confirm === "reject") onDecide?.(false); else onWithdraw?.(); }} className={PG_TEXT_OK}>
+              {confirm === "reject" ? "No aceptar" : "Retirar"}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-[10px] flex min-h-[44px] flex-wrap items-center justify-between gap-x-[8px] border-t border-app">
+          <button type="button" onClick={onShowAnswers} className={PG_TEXT_OK}>Quién ha votado</button>
+          <span className="flex gap-[8px]">
+            {onDecide ? (
+              <>
+                <button type="button" disabled={locked} onClick={() => setConfirm("reject")} className={PG_TEXT_MUTED}>No aceptar</button>
+                <button type="button" disabled={locked} onClick={() => onDecide(true)} className={PG_TEXT_OK}>
+                  {busy ? <Loader2 aria-hidden className="size-[14px] animate-spin motion-reduce:animate-none" /> : <Check aria-hidden className="size-[14px]" />}Aceptar
+                </button>
+              </>
+            ) : onWithdraw && (
+              <button type="button" disabled={locked} onClick={() => setConfirm("withdraw")} className={PG_TEXT_MUTED}>Retirar</button>
+            )}
+          </span>
+        </div>
+      )}
+    </section>
+  );
+}
+
 // ── estados finales ───────────────────────────────────────────────────────────
 
 const SEALED_HEAD: Record<GroupProposalMoment["objeto"], string> = {
@@ -350,7 +405,7 @@ function SealedProposal({ proposal: p, members, meId, onOpenInPlan }: GroupPropo
     >
       <p className={`flex items-center gap-[6px] text-[12px] font-[var(--fw-semibold)] tracking-[.02em] ${ok ? "text-[var(--chat-accent-text)]" : "text-muted"}`}>
         {ok ? <Check aria-hidden className="size-[14px]" strokeWidth={2.5} /> : <X aria-hidden className="size-[14px]" strokeWidth={2.5} />}
-        {ok ? (p.sin_dia ? "Aprobada · en Sin fecha" : SEALED_HEAD[p.objeto]) : p.estado === "empate" ? "Empate · el plan sigue igual" : "No sale adelante · el plan sigue igual"}
+        {ok ? (p.sin_dia ? "Aprobada · en Sin fecha" : SEALED_HEAD[p.objeto]) : rejectedHead(p, meId)}
       </p>
       <p className={`mt-[4px] break-words [font-family:var(--font-display-face)] text-[28px] leading-[32px] ${ok ? "text-app" : "text-muted"}`}>{title}</p>
       <p className="mt-[4px] text-[13px] text-muted">{meta}</p>

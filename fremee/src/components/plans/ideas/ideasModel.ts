@@ -8,7 +8,8 @@ export function sortIdeas(ideas: IdeaRow[]): IdeaRow[] {
 }
 
 /** What the group has said about it, if it has been proposed. */
-export function ideaVote(idea: Pick<IdeaRow, "votacion_id" | "aprobada_si" | "aprobada_no">): { estado: "votando" | "aprobada"; texto: string } | null {
+export function ideaVote(idea: Pick<IdeaRow, "votacion_id" | "por_aceptar" | "aprobada_si" | "aprobada_no">): { estado: "votando" | "esperando" | "aprobada"; texto: string } | null {
+  if (idea.votacion_id && idea.por_aceptar) return { estado: "esperando", texto: "Falta un admin" };
   if (idea.votacion_id) return { estado: "votando", texto: "En votación" };
   if (idea.aprobada_si != null) return { estado: "aprobada", texto: `Aprobada · ${idea.aprobada_si} a ${idea.aprobada_no ?? 0}` };
   return null;

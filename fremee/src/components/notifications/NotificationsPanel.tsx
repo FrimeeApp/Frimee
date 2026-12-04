@@ -1,5 +1,6 @@
 "use client";
 
+import { decidirPropuestaEndpoint } from "@/services/api/endpoints/propuestas.endpoint";
 import Image from "next/image";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -167,11 +168,11 @@ function ideaMeta(tipo: string, entityId: string | null): { href: string | null;
 }
 
 /**
- * propuesta_nueva / propuesta_resultado / propuesta_recordatorio (proponer al grupo):
+ * propuesta_nueva / propuesta_resultado / propuesta_recordatorio / propuesta_pendiente (proponer al grupo):
  * entity_id = {plan_id, proposal_id, objeto, tipo, titulo, plan_titulo, resultado, si, no}.
  */
-function propuestaMeta(tipo: string, entityId: string | null): { href: string | null; label: string } {
-  let m: { plan_id?: string; objeto?: string; tipo?: string; titulo?: string; resultado?: string; si?: number; no?: number } = {};
+function propuestaMeta(tipo: string, entityId: string | null): { href: string | null; label: string; proposalId?: number } {
+  let m: { proposal_id?: string; plan_id?: string; objeto?: string; tipo?: string; titulo?: string; resultado?: string; si?: number; no?: number } = {};
   try {
     m = JSON.parse(entityId ?? "") as typeof m;
   } catch {
@@ -187,9 +188,15 @@ function propuestaMeta(tipo: string, entityId: string | null): { href: string | 
       : m.tipo === "abierta" ? `${titulo}, para quien quiera apuntarse` : titulo;
     return { href, label: `propone ${que}.` };
   }
+  if (tipo === "propuesta_pendiente") {
+    const que = m.objeto === "fechas" ? "cambiar las fechas del plan" : m.objeto === "nombre" ? `llamar al plan «${titulo}»` : `«${titulo}»`;
+    return { href, proposalId: Number(m.proposal_id) || undefined, label: `propuso ${que} y el grupo ha dicho que sí${cuenta ? ` por ${cuenta}` : ""}. Falta que lo aceptes.` };
+  }
   if (tipo === "propuesta_recordatorio") {
     return { href, label: `está esperando tu voto sobre ${m.objeto === "fechas" ? "las fechas del plan" : `«${titulo}»`}.` };
   }
+  if (m.resultado === "pendiente") return { href, label: `${sujeto} ha salido${cuenta ? ` por ${cuenta}` : " que sí"}. Falta que lo acepte un admin.` };
+  if (m.resultado === "vetada") return { href, label: `Un admin no ha aceptado ${m.objeto === "fechas" ? "el cambio de fechas" : `«${titulo}»`}, así que el plan sigue igual.` };
   if (m.resultado === "aprobada") return { href, label: `${sujeto} sale adelante${cuenta ? ` por ${cuenta}` : ""}.` };
   if (m.resultado === "empate") return { href, label: `${sujeto} ha quedado en empate${cuenta ? ` (${cuenta})` : ""}, así que el plan sigue igual.` };
   return { href, label: `${sujeto} no sale adelante${cuenta ? ` (${cuenta})` : ""}, así que el plan sigue igual.` };
@@ -321,8 +328,27 @@ export function NotifItem({
     : n.tipo.startsWith("idea_") ? ideaMeta(n.tipo, n.entity_id) : null;
   const comoFrimee = n.tipo === "recordatorio_deuda" || n.tipo === "sello_nuevo" || n.tipo.startsWith("vuelo_propio_")
     || (n.tipo === "gasto_recalculado" && !n.actor_id) || n.tipo === "propuesta_resultado";
+  // Lo que el grupo ha aprobado y espera a un admin se responde desde aquí.
+  const pendingId = n.tipo === "propuesta_pendiente" ? propuestaMeta(n.tipo, n.entity_id).proposalId : undefined;
   const router = useRouter();
   const [joinError, setJoinError] = useState(false);
+  const [decideError, setDecideError] = useState<string | null>(null);
+  const handleProposal = async (accept: boolean) => {
+    if (!pendingId || acting) return;
+    setActing(true);
+    setDecideError(null);
+    try {
+      await decidirPropuestaEndpoint(pendingId, accept);
+      onAction(n.id);
+    } catch (e) {
+      console.error("[notificaciones] decidir propuesta:", e);
+      // Los mensajes de la base de datos ya vienen en español (por ejemplo, «La propuesta ya está resuelta»).
+      const msg = (e as { code?: string; message?: string }).code === "22023" ? (e as { message: string }).message : null;
+      setDecideError(msg ?? "No se pudo responder. Inténtalo otra vez.");
+    } finally {
+      setActing(false);
+    }
+  };
   const handleJoinRequest = async (accept: boolean) => {
     if (!added?.planId || !added.userId || acting) return;
     setActing(true);
@@ -408,6 +434,7 @@ export function NotifItem({
             </p>
             <p className="mt-0.5 text-caption text-muted">{timeAgo(n.created_at)}</p>
             {joinError && <p role="alert" className="mt-0.5 text-caption text-[var(--error)]">No se pudo responder. Inténtalo otra vez.</p>}
+            {decideError && <p role="alert" className="mt-0.5 text-caption text-[var(--error)]">{decideError}</p>}
           </div>
 
           {n.tipo === "plan_added" && added?.planId && onPlanAccepted && (
@@ -419,7 +446,7 @@ export function NotifItem({
               Ver plan
             </button>
           )}
-          {actividad?.href && (
+          {actividad?.href && !pendingId && (
             <button
               type="button"
               onClick={() => (onNavigate ? onNavigate(actividad.href!) : router.push(actividad.href!))}
@@ -436,6 +463,21 @@ export function NotifItem({
             >
               {n.tipo === "poll_draw" || n.tipo === "sello_nuevo" || n.tipo.startsWith("pago_") || n.tipo.startsWith("vuelo_") ? "Ver" : "Votar"}
             </button>
+          )}
+          {pendingId && (
+            <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+              <button
+                type="button"
+                disabled={acting}
+                onClick={() => void handleProposal(true)}
+                className="rounded-full bg-[var(--primary)] px-3 py-1 text-[14px] font-[var(--fw-semibold)] text-[var(--contrast)] transition-opacity hover:opacity-80 disabled:opacity-50"
+              >
+                Aceptar
+              </button>
+              <IconButton disabled={acting} onClick={() => void handleProposal(false)} aria-label="No aceptar">
+                <X className="size-5" aria-hidden />
+              </IconButton>
+            </div>
           )}
           {isJoinRequest && (
             <div className="flex shrink-0 items-center gap-1.5 pt-0.5">

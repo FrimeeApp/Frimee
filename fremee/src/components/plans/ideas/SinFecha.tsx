@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { CalendarPlus, ChevronRight, Lightbulb, MoreHorizontal, Plus, Star, Check, Vote } from "lucide-react";
+import { CalendarPlus, ChevronRight, Lightbulb, MoreHorizontal, Plus, Star, Check, Vote, Hourglass } from "lucide-react";
 import type { IdeaRow } from "@/services/api/endpoints/ideas.endpoint";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { CloseX } from "@/components/ui/CloseX";
@@ -90,15 +90,15 @@ function IdeaMeta({ idea, h, withLink }: { idea: IdeaRow; h: IdeaHandlers; withL
   );
 }
 
-/** «En votación» (to the chat) or «Aprobada · 4 a 1»: icon and text, not only colour. */
+/** «En votación» or «Falta un admin» (both to the chat) or «Aprobada · 4 a 1»: icon and text, not only colour. */
 function IdeaVote({ idea, h }: { idea: IdeaRow; h: IdeaHandlers }) {
   const vote = ideaVote(idea);
   if (!vote) return null;
-  const Icon = vote.estado === "aprobada" ? Check : Vote;
+  const Icon = vote.estado === "aprobada" ? Check : vote.estado === "esperando" ? Hourglass : Vote;
   const cls = "mt-1 inline-flex min-h-[26px] items-center gap-1.5 rounded-lg border border-app bg-surface-2 px-2 text-[12px] font-[var(--fw-semibold)] tabular-nums text-app";
   const inner = <><Icon className="size-[13px]" aria-hidden />{vote.texto}</>;
-  return vote.estado === "votando" && h.onSeeVote
-    ? <button type="button" onClick={h.onSeeVote} aria-label="En votación. Ver en el chat" className={`${cls} min-h-11`}>{inner}</button>
+  return vote.estado !== "aprobada" && h.onSeeVote
+    ? <button type="button" onClick={h.onSeeVote} aria-label={`${vote.texto}. Ver en el chat`} className={`${cls} min-h-11`}>{inner}</button>
     : <span className={cls}>{inner}</span>;
 }
 
