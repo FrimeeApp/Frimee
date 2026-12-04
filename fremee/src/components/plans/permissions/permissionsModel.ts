@@ -7,19 +7,21 @@ export type PlanPermissions = {
   invitar: "todos" | "admins";
   entrar: "directa" | "aprobacion";
   nuevas: "todos" | "abierta";
+  /** What happens to what the group approves by vote. */
+  propuestas: "auto" | "admin";
 };
 
 export type PermissionKey = keyof PlanPermissions;
 
-export const OPEN: PlanPermissions = { crear: "todos", editar: "todos", borrar: "creador", gastos: "todos", invitar: "admins", entrar: "directa", nuevas: "todos" };
-export const ADMINS_ONLY: PlanPermissions = { crear: "admins", editar: "admins", borrar: "admins", gastos: "admins", invitar: "admins", entrar: "aprobacion", nuevas: "abierta" };
+export const OPEN: PlanPermissions = { crear: "todos", editar: "todos", borrar: "creador", gastos: "todos", invitar: "admins", entrar: "directa", nuevas: "todos", propuestas: "auto" };
+export const ADMINS_ONLY: PlanPermissions = { crear: "admins", editar: "admins", borrar: "admins", gastos: "admins", invitar: "admins", entrar: "aprobacion", nuevas: "abierta", propuestas: "admin" };
 
 /*
  * «Ajustes del plan»: one line per setting. `enabled` says whether it works yet; the others stay hidden until they
  * are programmed. Later (no redesign needed): approving who joins by link, the invite link, who edits the plan,
  * who uploads photos.
  */
-export type SettingKey = PermissionKey | "propuestas" | "tareas" | "frimee";
+export type SettingKey = PermissionKey | "tareas" | "frimee";
 export type SettingBlock = "Gente" | "Plan y actividades" | "Dinero" | "Propuestas" | "Extras";
 
 export type SettingDef = {
@@ -49,7 +51,7 @@ export const SETTINGS: SettingDef[] = [
   { key: "borrar", block: "Plan y actividades", label: "Borrar actividades e ideas", options: [{ value: "creador", label: "Quien lo creó y admins" }, ADMINS], kind: "menu", master: true, enabled: true },
   { key: "nuevas", block: "Plan y actividades", label: "Actividades nuevas", options: [{ value: "todos", label: "Va todo el grupo" }, { value: "abierta", label: "Se apunta quien quiera" }], kind: "menu", enabled: true },
   { key: "gastos", block: "Dinero", label: "Añadir gastos", options: [ALL, ADMINS], kind: "menu", master: true, enabled: true },
-  { key: "propuestas", block: "Propuestas", label: "Propuestas aprobadas", options: [{ value: "auto", label: "Se aplican solas" }, { value: "admin", label: "Esperan al admin" }], kind: "menu", enabled: false },
+  { key: "propuestas", block: "Propuestas", label: "Propuestas aprobadas", options: [{ value: "auto", label: "Se aplican solas" }, { value: "admin", label: "Esperan al admin" }], kind: "menu", enabled: true },
   { key: "tareas", block: "Extras", label: "Tablero de tareas", options: [OFF, ON], kind: "switch", help: "Añade la pestaña Tareas al plan", enabled: false },
   { key: "frimee", block: "Extras", label: "Frimee sugiere planes", options: [OFF, ON], kind: "switch", enabled: true },
 ];

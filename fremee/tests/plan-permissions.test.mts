@@ -42,9 +42,10 @@ test("ajustes: solo se ven los que ya funcionan, por bloques", () => {
     ["Gente", ["invitar", "entrar"]],
     ["Plan y actividades", ["crear", "editar", "borrar", "nuevas"]],
     ["Dinero", ["gastos"]],
+    ["Propuestas", ["propuestas"]],
     ["Extras", ["frimee"]],
   ]);
-  assert.deepEqual(visibleBlocks(new Set(["frimee"])).map((g) => g.block), ["Gente", "Plan y actividades", "Dinero"]);
+  assert.deepEqual(visibleBlocks(new Set(["frimee"])).map((g) => g.block), ["Gente", "Plan y actividades", "Dinero", "Propuestas"]);
 });
 
 test("invitar es de los admins salvo que el plan diga «todos»", () => {

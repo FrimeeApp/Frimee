@@ -7,7 +7,7 @@ import { createBrowserSupabaseClient } from "@/services/supabase/client";
 
 export type PropuestaTipo = "abierta" | "todos";
 export type PropuestaObjeto = "actividad" | "fechas" | "nombre";
-export type PropuestaEstado = "abierta" | "aprobada" | "rechazada" | "empate" | "retirada";
+export type PropuestaEstado = "abierta" | "pendiente" | "aprobada" | "rechazada" | "empate" | "retirada";
 
 export type PropuestaPayload = {
   titulo?: string;
@@ -23,6 +23,9 @@ export type PropuestaPayload = {
   modo?: "mover" | "ajustar";
   /** Si al aplicarla falló (queda rechazada). */
   error?: string;
+  /** El admin que la aceptó o no, cuando el plan lo pide. */
+  aceptada_por?: string;
+  vetada_por?: string;
 };
 
 export type PropuestaRow = {
@@ -93,6 +96,13 @@ export async function cerrarPropuestaEndpoint(id: number): Promise<{ estado: Pro
 export async function retirarPropuestaEndpoint(id: number): Promise<void> {
   const supabase = createBrowserSupabaseClient();
   const { error } = await supabase.rpc("fn_propuesta_retirar", { p_id: id });
+  if (error) throw error;
+}
+
+/** Un admin acepta, o no, lo que el grupo ya ha aprobado. */
+export async function decidirPropuestaEndpoint(id: number, aceptar: boolean): Promise<void> {
+  const supabase = createBrowserSupabaseClient();
+  const { error } = await supabase.rpc("fn_propuesta_decidir", { p_id: id, p_aceptar: aceptar });
   if (error) throw error;
 }
 

@@ -2774,7 +2774,7 @@ export function ChatConversation({
       else if (mo?.type === "propuesta" && mo.estado !== "descartada" && !mo.sugerida) rulerMarks.push({ kind: "hito", id: m.id, ord, label: mo.titulo, decided: mo.estado === "aceptada" });
       else if (mo?.type === "propuesta_grupo") {
         const v = proposals.views.get(mo.proposal_id);
-        if (!v || v.row.estado === "abierta" || v.row.estado === "aprobada") rulerMarks.push({ kind: "hito", id: m.id, ord, label: v?.moment.titulo ?? "Propuesta al grupo", decided: v?.row.estado === "aprobada" });
+        if (!v || v.row.estado === "abierta" || v.row.estado === "pendiente" || v.row.estado === "aprobada") rulerMarks.push({ kind: "hito", id: m.id, ord, label: v?.moment.titulo ?? "Propuesta al grupo", decided: v?.row.estado === "aprobada" });
       }
       else if (mo?.type === "hito_plan") rulerMarks.push({ kind: "hito", id: m.id, ord, label: mo.titulo, decided: true });
       else if (mo?.type === "plan_creado") rulerMarks.push({ kind: "hito", id: m.id, ord, label: `Plan creado: ${mo.titulo}`, decided: true });
@@ -3737,7 +3737,8 @@ export function ChatConversation({
                           onShowAnswers={() => setAnswersFor(view.row.id)}
                           onCloseVoting={view.row.tipo === "todos" && (view.row.created_by === currentUserId || iAmAdmin) ? () => { void proposals.close(view); } : undefined}
                           onWithdraw={view.row.created_by === currentUserId ? () => { void proposals.withdraw(view); } : undefined}
-                          onOpenInPlan={planId && view.moment.estado !== "rechazada" && view.moment.estado !== "empate" ? () => router.push(`/plans/${planId}?tab=itinerario${view.moment.sin_dia ? "&ideas=1" : ""}`) : undefined}
+                          onDecide={view.row.estado === "pendiente" && iAmAdmin ? (aceptar) => { void proposals.decide(view, aceptar); } : undefined}
+                          onOpenInPlan={planId && view.moment.estado !== "pendiente" && view.moment.estado !== "rechazada" && view.moment.estado !== "empate" ? () => router.push(`/plans/${planId}?tab=itinerario${view.moment.sin_dia ? "&ideas=1" : ""}`) : undefined}
                         />
                       </div>
                       {reactionChip}

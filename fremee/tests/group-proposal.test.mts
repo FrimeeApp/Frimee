@@ -113,3 +113,13 @@ test("los días del plan para elegir", () => {
   assert.deepEqual(days.map((d) => d.value), ["2026-12-05", "2026-12-06", "2026-12-07"]);
   assert.equal(days[1].label, "Dom 6 dic · Día 2");
 });
+
+test("aprobada por el grupo y pendiente de un admin; si no la acepta, se dice quién", async () => {
+  const { rejectedHead, proposalPreview, finalLine } = await import("../src/lib/group-proposal.ts");
+  const base = { estado: "pendiente" as const, titulo: "Sintra", tipo: "todos" as const, propuesta_por: "ana", propuesta_por_nombre: "Ana Pérez", si: 4, no: 1 };
+  assert.equal(proposalPreview(base as never), "Falta un admin · Sintra");
+  assert.equal(finalLine(base, "yo"), "Propuesta por Ana · 4 a 1");
+  assert.equal(rejectedHead({ estado: "rechazada" }), "No sale adelante · el plan sigue igual");
+  assert.equal(rejectedHead({ estado: "rechazada", vetada_por: "m", vetada_por_nombre: "Marta Gil" }, "yo"), "Marta no la ha aceptado · el plan sigue igual");
+  assert.equal(rejectedHead({ estado: "rechazada", vetada_por: "yo" }, "yo"), "No la aceptaste · el plan sigue igual");
+});

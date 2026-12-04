@@ -21,6 +21,8 @@ export type IdeaRow = {
   created_at: string;
   /** The open vote on it («Proponer al grupo»). */
   votacion_id: number | null;
+  /** The group said yes and an admin has to accept it. */
+  por_aceptar: boolean;
   /** The result that approved it: «Aprobada · 4 a 1». */
   aprobada_si: number | null;
   aprobada_no: number | null;

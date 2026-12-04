@@ -4,12 +4,13 @@
  *  - abierta: se apunta quien quiera; existe desde que se propone y quien propone va. Sin cierre.
  *  - todos: el grupo vota sí o no; gana la mayoría de quienes votan; empate = el plan sigue igual.
  *    Se cierra cuando votan todos o cuando quien propuso la cierra. Fechas y nombre, siempre «todos».
+ *    Si el plan tiene «Propuestas aprobadas · Esperan al admin», la aprobada queda «pendiente» hasta que la acepta.
  */
 import { firstName, listNames } from "./who-goes.ts";
 
 export type GroupProposalTipo = "abierta" | "todos";
 export type GroupProposalObjeto = "actividad" | "fechas" | "nombre";
-export type GroupProposalEstado = "abierta" | "aprobada" | "rechazada" | "empate" | "retirada";
+export type GroupProposalEstado = "abierta" | "pendiente" | "aprobada" | "rechazada" | "empate" | "retirada";
 
 /** El mensaje del chat (texto JSON, como el resto de momentos). Backend nuevo: plan_proposals. */
 export type GroupProposalMoment = {
@@ -37,6 +38,9 @@ export type GroupProposalMoment = {
   plan_dia?: string | null;
   /** Actividad votada sin día: si sale que sí, queda en «Sin fecha». */
   sin_dia?: boolean;
+  /** Admin que no aceptó lo que el grupo había aprobado (queda «rechazada»). */
+  vetada_por?: string | null;
+  vetada_por_nombre?: string | null;
 };
 
 /** Una respuesta. En la abierta, «si» = «Me apunto» y «no» = «No voy» (activity_participants). */
@@ -93,9 +97,19 @@ export function finalLine(p: Pick<GroupProposalMoment, "estado" | "propuesta_por
   const si = p.si ?? 0;
   const no = p.no ?? 0;
   if (p.estado === "aprobada") return `${by} · aprobada ${si} a ${no}`;
+  if (p.estado === "pendiente") return `${by} · ${si} a ${no}`;
   if (p.estado === "empate") return `${by} · ${si} a ${no} · empate`;
   if (p.estado === "rechazada") return `${by} · ${si} a ${no}`;
   return by;
+}
+
+/** Cabecera de la tarjeta cuando no sale adelante: por los votos o porque un admin no la ha aceptado. */
+export function rejectedHead(p: Pick<GroupProposalMoment, "estado" | "vetada_por" | "vetada_por_nombre">, meId?: string | null): string {
+  if (p.vetada_por) {
+    const quien = p.vetada_por === meId ? "No la aceptaste" : `${firstName(p.vetada_por_nombre ?? "Un admin")} no la ha aceptado`;
+    return `${quien} · el plan sigue igual`;
+  }
+  return p.estado === "empate" ? "Empate · el plan sigue igual" : "No sale adelante · el plan sigue igual";
 }
 
 /** Cabecera de la tarjeta: «Ana propone» · «Lucía la propone» (abierta) · «Tú propones». */
@@ -143,6 +157,7 @@ export function proposalSpine(p: Pick<GroupProposalMoment, "tipo" | "estado">): 
     return { className: "left-[20px] top-[8px] size-[16px] rounded-full border-2 border-[var(--primary)] bg-[var(--bg)]", dot: true };
   }
   switch (p.estado) {
+    case "pendiente":
     case "abierta": return { className: "left-[23px] top-[10px] size-[9px] rotate-45 border border-[var(--primary)] bg-[var(--bg)]", dot: false };
     case "aprobada": return { className: "rombo-sello left-[20px] top-[18px] size-[14px] rotate-45 rounded-[2px] border-2 border-[var(--primary)] bg-[var(--primary)]", dot: false };
     case "retirada": return { className: "left-[22px] top-[17px] size-[9px] rotate-45 border-2 border-dashed border-[var(--text-secondary)] bg-[var(--bg)]", dot: false };
@@ -155,6 +170,7 @@ export function proposalSpine(p: Pick<GroupProposalMoment, "tipo" | "estado">): 
 export function proposalPreview(p: GroupProposalMoment): string {
   if (p.estado === "retirada") return `Propuesta retirada · ${p.titulo}`;
   if (p.estado === "aprobada") return `Aprobada · ${p.titulo}`;
+  if (p.estado === "pendiente") return `Falta un admin · ${p.titulo}`;
   if (p.estado === "rechazada" || p.estado === "empate") return `No sale adelante · ${p.titulo}`;
   return p.tipo === "abierta" ? `Actividad abierta · ${p.titulo}` : `Para todos · ${p.titulo}`;
 }

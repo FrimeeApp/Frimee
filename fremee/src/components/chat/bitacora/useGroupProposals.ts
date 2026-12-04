@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserSupabaseClient } from "@/services/supabase/client";
 import {
-  cerrarPropuestaEndpoint, fetchParticipantesDeEndpoint, fetchPropuestasEndpoint, recordarPropuestaEndpoint,
+  cerrarPropuestaEndpoint, decidirPropuestaEndpoint, fetchParticipantesDeEndpoint, fetchPropuestasEndpoint, recordarPropuestaEndpoint,
   retirarPropuestaEndpoint, votarPropuestaEndpoint, type PropuestaRow,
 } from "@/services/api/endpoints/propuestas.endpoint";
 import { setParticipanteEndpoint } from "@/services/api/endpoints/participantes.endpoint";
@@ -113,6 +113,7 @@ export function useGroupProposals(planId: number | null | undefined, people: Per
         propuesta_por: r.created_by, propuesta_por_nombre: autor?.nombre ?? "Alguien", estado: r.estado,
         si: r.votos_si ?? undefined, no: r.votos_no ?? undefined, closed_at: r.closed_at ?? undefined,
         subplan_id: r.subplan_id, plan_dia: planDia, sin_dia: r.objeto === "actividad" && !p.inicio_at,
+        vetada_por: p.vetada_por ?? null, vetada_por_nombre: p.vetada_por ? person(p.vetada_por)?.nombre ?? null : null,
       };
       const timeOf: Record<string, string> = {};
       const answers: GroupProposalAnswer[] = [];
@@ -151,7 +152,9 @@ export function useGroupProposals(planId: number | null | undefined, people: Per
       v.row.tipo === "todos" ? votarPropuestaEndpoint(v.row.id, valor) : setParticipanteEndpoint(v.row.subplan_id!, meId, valor === "si")), [run, meId]);
   const close = useCallback((v: ProposalView) => run(v.row.id, "No se pudo cerrar la votación.", () => cerrarPropuestaEndpoint(v.row.id)), [run]);
   const withdraw = useCallback((v: ProposalView) => run(v.row.id, "No se pudo retirar la propuesta.", () => retirarPropuestaEndpoint(v.row.id)), [run]);
+  const decide = useCallback((v: ProposalView, aceptar: boolean) =>
+    run(v.row.id, aceptar ? "No se pudo aceptar la propuesta." : "No se pudo guardar tu respuesta.", () => decidirPropuestaEndpoint(v.row.id, aceptar)), [run]);
   const remind = useCallback((v: ProposalView) => run(v.row.id, "No se pudo enviar el recordatorio.", () => recordarPropuestaEndpoint(v.row.id)), [run]);
 
-  return { views, reload, answer, close, withdraw, remind };
+  return { views, reload, answer, close, withdraw, decide, remind };
 }
