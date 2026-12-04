@@ -1,9 +1,13 @@
 "use client";
 
+import { canProposeToGroup, proposalPayload, proposeDays, type ProposeDraft } from "@/lib/group-proposal";
+import { crearPropuestaEndpoint } from "@/services/api/endpoints/propuestas.endpoint";
+import { notifyChatMessage } from "@/components/chat/notifyChatMessage";
+import { ProposeSheet } from "@/components/chat/bitacora/ProposeSheet";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Maximize2, ChevronLeft, UserPlus, Share2, Pencil, MapPin, Calendar, Plus, ExternalLink, Upload, Check, FileText, Settings } from "lucide-react";
+import { Maximize2, ChevronLeft, UserPlus, Share2, Pencil, MapPin, Calendar, Plus, ExternalLink, Upload, Check, FileText, Settings, Vote } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
 import { useCallContext } from "@/providers/CallProvider";
 import { ChatConversation, PhoneCallIcon, VideoCallIcon } from "@/components/chat/ChatConversation";
@@ -891,6 +895,38 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     setIdeaSheet(config);
     setShowAddSheet(true);
   };
+  // «Proponer al grupo» from the plan: for an idea, or in place of «Añadir» for whoever cannot add.
+  const canPropose = !isPast && canAdd && Boolean(planChat?.chat_id) && canProposeToGroup(planPeople.length);
+  const [propose, setPropose] = useState<{ idea?: IdeaRow; initial?: { titulo?: string; dia?: string; hora?: string; sitio?: string } } | null>(null);
+  const [proposeBusy, setProposeBusy] = useState(false);
+  const [proposeError, setProposeError] = useState<string | null>(null);
+  const openPropose = (config: NonNullable<typeof propose> = {}) => {
+    setIdeasOpen(false);
+    setMobileCreateOpen(false);
+    setProposeError(null);
+    setPropose(config);
+  };
+  const proposeNew = canPropose && !canCreate ? () => openPropose() : undefined;
+  const submitPropose = async (draft: ProposeDraft) => {
+    if (!plan || !planChat?.chat_id || !user?.id) return;
+    setProposeBusy(true);
+    setProposeError(null);
+    try {
+      const r = await crearPropuestaEndpoint({ planId: plan.id, chatId: planChat.chat_id, tipo: draft.tipo, objeto: draft.objeto, payload: proposalPayload(draft, plan, propose?.idea?.id) });
+      const me = planPeople.find((p) => p.id === user.id);
+      notifyChatMessage(planChat.chat_id, { id: r.mensaje_id, sender_id: user.id, sender_nombre: me?.nombre ?? "", sender_profile_image: me?.foto ?? null, texto: r.texto });
+      setPropose(null);
+      reloadIdeas();
+      toast("Propuesta enviada al chat", "success", { label: "Ver", onClick: () => setActiveTab("chat") });
+    } catch (error) {
+      const message = (error as { message?: string })?.message ?? "";
+      // The database's own messages are already written for people.
+      setProposeError(/^[A-ZÁÉÍÓÚ¿]/.test(message) && message.length < 120 ? message : "No se pudo enviar la propuesta. Comprueba la conexión y vuelve a intentarlo.");
+    } finally {
+      setProposeBusy(false);
+    }
+  };
+
   const ideaHandlers: IdeaHandlers = {
     people: planPeople,
     meId: user?.id ?? "",
@@ -900,6 +936,8 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     onSchedule: (idea) => openIdeaSheet({ idea, mode: "schedule" }),
     onEdit: (idea) => openIdeaSheet({ idea, mode: "edit" }),
     // Someone else's idea (an admin deleting it): ask first, they get a notice.
+    onPropose: canPropose ? (idea) => openPropose({ idea, initial: { titulo: idea.titulo, sitio: idea.ubicacion_nombre } }) : undefined,
+    onSeeVote: planChat ? () => { setIdeasOpen(false); setActiveTab("chat"); } : undefined,
     onDelete: (idea) => {
       const author = idea.creado_por_user_id;
       if (author && author !== user?.id && planPeople.some((p) => p.id === author)) setIdeaToDelete(idea);
@@ -1206,8 +1244,9 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
   const sidebarPlanContext: CreateMenuPlanContext | undefined = plan ? {
     planId: plan.id,
     title: plan.titulo,
-    canEdit: !isPast && (canCreate || canExpense),
+    canEdit: !isPast && (canCreate || canExpense || canPropose),
     canActivity: canCreate,
+    onProponer: proposeNew ? () => { setActiveTab("itinerario"); proposeNew(); } : undefined,
     canExpense,
     canInvite: !isPast && may.invite,
     onActividad: () => { setActiveTab("itinerario"); openCreateSubplan(); },
@@ -1452,7 +1491,11 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                   isAdmin={isAdmin}
                   onAbrirActividad={(titulo, extra) => {
                     if (isPast || !canAdd) return;
-                    if (!canCreate) { toastError("En este plan solo los admins añaden actividades."); return; }
+                    if (!canCreate) {
+                      if (canPropose) openPropose({ initial: { titulo, dia: extra?.fecha || undefined, hora: extra?.hora || undefined, sitio: extra?.lugar || undefined } });
+                      else toastError("En este plan solo los admins añaden actividades.");
+                      return;
+                    }
                     setEditingSubplan(null);
                     setAddSheetInitialTitulo(titulo);
                     setAddSheetInitialDate(extra?.fecha || undefined);
@@ -1663,7 +1706,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                   )}
 
                   {!isPast && canAdd && (
-                    <SinFechaCard ideas={visibleIdeas} h={ideaHandlers} onOpen={() => setIdeasOpen(true)} onAdd={canCreate ? () => openIdeaSheet({ noDay: true }) : undefined} />
+                    <SinFechaCard ideas={visibleIdeas} h={ideaHandlers} onOpen={() => setIdeasOpen(true)} onAdd={canCreate ? () => openIdeaSheet({ noDay: true }) : undefined} onProposeNew={proposeNew} />
                   )}
 
                   {/* Expenses summary */}
@@ -1799,6 +1842,16 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
       ) && (!isPast || membershipChecked || isAdmin) && (membershipChecked || isAdmin) && (
         <div className="pointer-events-none fixed bottom-[calc(env(safe-area-inset-bottom)+16px)] right-[calc(env(safe-area-inset-right)+16px)] z-[65] md:hidden">
           <div className={`absolute bottom-[calc(100%+12px)] right-0 flex flex-col items-end gap-2 transition-all duration-200 ease-out ${mobileCreateOpen ? "pointer-events-auto translate-y-0 opacity-100" : "pointer-events-none translate-y-2 opacity-0"}`}>
+            {proposeNew && (
+              <button
+                type="button"
+                onClick={proposeNew}
+                className="pointer-events-auto flex min-h-12 min-w-[150px] max-w-[calc(100vw-32px)] items-center justify-between gap-2.5 rounded-full border border-app bg-app py-[7px] pl-5 pr-4 text-app shadow-[0_0_0_1px_rgba(0,0,0,0.10),0_2px_6px_rgba(0,0,0,0.12)]"
+              >
+                <span className="whitespace-nowrap text-caption font-[var(--fw-semibold)]">Proponer al grupo</span>
+                <span className="flex size-7 shrink-0 items-center justify-center"><Vote className="size-6" aria-hidden /></span>
+              </button>
+            )}
             {!isPast && canCreate && (
               <button
                 type="button"
@@ -1877,8 +1930,24 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
         }}
       />
 
+      {propose && plan && planChat && (
+        <ProposeSheet
+          onClose={() => setPropose(null)}
+          memberCount={planPeople.length}
+          source={`${plan.titulo} · ${planPeople.length} personas`}
+          current={{ inicio: isoDateOnly(plan.inicio_at), fin: isoDateOnly(plan.fin_at), nombre: plan.titulo }}
+          days={proposeDays(isoDateOnly(plan.inicio_at), isoDateOnly(plan.fin_at))}
+          idea={Boolean(propose.idea)}
+          allowOpen={canCreate}
+          initial={propose.initial}
+          busy={proposeBusy}
+          error={proposeError}
+          onSubmit={(draft) => { void submitPropose(draft); }}
+        />
+      )}
+
       {ideasOpen && !isPast && (
-        <SinFechaSheet ideas={visibleIdeas} h={ideaHandlers} onClose={() => setIdeasOpen(false)} onAdd={canCreate ? () => openIdeaSheet({ noDay: true }) : undefined} />
+        <SinFechaSheet ideas={visibleIdeas} h={ideaHandlers} onClose={() => setIdeasOpen(false)} onAdd={canCreate ? () => openIdeaSheet({ noDay: true }) : undefined} onProposeNew={proposeNew} />
       )}
 
       {showAddSheet && plan && !isPast && (canCreate || canEditPlan) && (

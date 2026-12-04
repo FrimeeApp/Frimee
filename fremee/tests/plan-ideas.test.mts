@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { markParkedExpenses, moveWithExpensesText } from "../src/components/plans/ideas/ideasModel.ts";
+import { markParkedExpenses, moveWithExpensesText, ideaVote } from "../src/components/plans/ideas/ideasModel.ts";
 
 const idea = { titulo: "Surf", subplan_id: 7 } as never;
 
@@ -17,4 +17,10 @@ test("una idea que nunca fue actividad no marca nada", () => {
 test("aviso al pasar a «Sin fecha»", () => {
   assert.equal(moveWithExpensesText(1, "60,00 €"), "Tiene un gasto de 60,00 €. Se queda con la idea.");
   assert.equal(moveWithExpensesText(3, "80,00 €"), "Tiene 3 gastos por 80,00 €. Se quedan con la idea.");
+});
+
+test("lo que ha dicho el grupo: en votación manda sobre aprobada", () => {
+  assert.equal(ideaVote({ votacion_id: null, aprobada_si: null, aprobada_no: null }), null);
+  assert.equal(ideaVote({ votacion_id: null, aprobada_si: 4, aprobada_no: 1 })?.texto, "Aprobada · 4 a 1");
+  assert.equal(ideaVote({ votacion_id: 3, aprobada_si: 4, aprobada_no: 1 })?.texto, "En votación");
 });

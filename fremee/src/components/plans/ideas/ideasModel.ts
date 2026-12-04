@@ -7,6 +7,13 @@ export function sortIdeas(ideas: IdeaRow[]): IdeaRow[] {
   return [...ideas].sort((a, b) => b.interesados.length - a.interesados.length || b.created_at.localeCompare(a.created_at));
 }
 
+/** What the group has said about it, if it has been proposed. */
+export function ideaVote(idea: Pick<IdeaRow, "votacion_id" | "aprobada_si" | "aprobada_no">): { estado: "votando" | "aprobada"; texto: string } | null {
+  if (idea.votacion_id) return { estado: "votando", texto: "En votación" };
+  if (idea.aprobada_si != null) return { estado: "aprobada", texto: `Aprobada · ${idea.aprobada_si} a ${idea.aprobada_no ?? 0}` };
+  return null;
+}
+
 /** «Excursión a Sintra, Surf en Carcavelos y 2 más» */
 export function ideasPreview(ideas: IdeaRow[]): string {
   const top = sortIdeas(ideas).map((i) => i.titulo);

@@ -35,6 +35,8 @@ export type GroupProposalMoment = {
   subplan_id?: number | null;
   /** «Día 2 · 10:00», para la pastilla «En el plan». */
   plan_dia?: string | null;
+  /** Actividad votada sin día: si sale que sí, queda en «Sin fecha». */
+  sin_dia?: boolean;
 };
 
 /** Una respuesta. En la abierta, «si» = «Me apunto» y «no» = «No voy» (activity_participants). */
@@ -188,11 +190,42 @@ export type ProposeDraft =
   | { objeto: "fechas"; tipo: "todos"; inicio: string; fin: string }
   | { objeto: "nombre"; tipo: "todos"; nombre: string };
 
+/**
+ * Lo que se guarda en la propuesta. Sin día no lleva horas; sin hora, a las 10:00 durante una hora.
+ * `ideaId`: la idea de «Sin fecha» que se vota.
+ */
+export function proposalPayload(d: ProposeDraft, plan: { inicio_at: string; fin_at: string }, ideaId?: number | null): Record<string, unknown> {
+  if (d.objeto === "nombre") return { nombre: d.nombre };
+  if (d.objeto === "fechas") {
+    // El viaje conserva su hora de salida y de vuelta.
+    const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Europe/Madrid" });
+    return {
+      inicio_at: new Date(`${d.inicio}T${hora(plan.inicio_at)}:00`).toISOString(),
+      fin_at: new Date(`${d.fin}T${hora(plan.fin_at)}:00`).toISOString(),
+    };
+  }
+  const base = { titulo: d.titulo, lugar: d.sitio, lat: d.lat ?? null, lng: d.lng ?? null, ...(ideaId ? { idea_id: ideaId } : {}) };
+  if (!d.dia) return base;
+  const start = new Date(`${d.dia}T${d.hora || "10:00"}:00`);
+  return { ...base, inicio_at: start.toISOString(), fin_at: new Date(start.getTime() + 3_600_000).toISOString() };
+}
+
+/** Los días del plan para elegir: «Sáb 29 nov · Día 2». */
+export function proposeDays(inicio: string, fin: string): Array<{ value: string; label: string }> {
+  const days: Array<{ value: string; label: string }> = [];
+  for (let t = Date.parse(inicio.slice(0, 10)), n = 1; t <= Date.parse(fin.slice(0, 10)) && n <= 60; t += 86_400_000, n++) {
+    const iso = new Date(t).toISOString().slice(0, 10);
+    days.push({ value: iso, label: `${tripRangeLabel(iso, iso)} · Día ${n}` });
+  }
+  return days;
+}
+
 /** Lo que impide enviar la propuesta, o null. */
 export function validateDraft(d: ProposeDraft, current: { inicio: string; fin: string; nombre: string }): string | null {
   if (d.objeto === "actividad") {
     if (!d.titulo.trim()) return "Escribe qué propones.";
-    if (!d.dia) return "Elige el día.";
+    // Sin día se vota si se hace; «Abierta» entra ya en el plan, así que lo necesita.
+    if (!d.dia && d.tipo === "abierta") return "Elige el día.";
     return null;
   }
   if (d.objeto === "fechas") {

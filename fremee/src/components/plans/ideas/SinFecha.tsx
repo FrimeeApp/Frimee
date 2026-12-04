@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { CalendarPlus, ChevronRight, Lightbulb, MoreHorizontal, Plus, Star } from "lucide-react";
+import { CalendarPlus, ChevronRight, Lightbulb, MoreHorizontal, Plus, Star, Check, Vote } from "lucide-react";
 import type { IdeaRow } from "@/services/api/endpoints/ideas.endpoint";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { CloseX } from "@/components/ui/CloseX";
 import { DraggableBottomSheet } from "@/components/ui/DraggableBottomSheet";
 import { useModalCloseAnimation } from "@/hooks/useModalCloseAnimation";
 import type { WhoGoesPerson } from "@/lib/who-goes";
-import { ideasPreview, sortIdeas } from "./ideasModel";
+import { ideasPreview, ideaVote, sortIdeas } from "./ideasModel";
 
 /** «Sin fecha» (sf-* boards): the plan's ideas with no day yet. */
 
@@ -29,6 +29,10 @@ export type IdeaHandlers = {
   onSchedule: (idea: IdeaRow) => void;
   onEdit: (idea: IdeaRow) => void;
   onDelete: (idea: IdeaRow) => void;
+  /** «Proponer al grupo»: not there with fewer than 3 people or without the plan's chat. */
+  onPropose?: (idea: IdeaRow) => void;
+  /** To the vote, in the plan's chat. */
+  onSeeVote?: () => void;
 };
 
 const firstName = (nombre: string) => nombre.split(" ")[0];
@@ -86,12 +90,25 @@ function IdeaMeta({ idea, h, withLink }: { idea: IdeaRow; h: IdeaHandlers; withL
   );
 }
 
+/** «En votación» (to the chat) or «Aprobada · 4 a 1»: icon and text, not only colour. */
+function IdeaVote({ idea, h }: { idea: IdeaRow; h: IdeaHandlers }) {
+  const vote = ideaVote(idea);
+  if (!vote) return null;
+  const Icon = vote.estado === "aprobada" ? Check : Vote;
+  const cls = "mt-1 inline-flex min-h-[26px] items-center gap-1.5 rounded-lg border border-app bg-surface-2 px-2 text-[12px] font-[var(--fw-semibold)] tabular-nums text-app";
+  const inner = <><Icon className="size-[13px]" aria-hidden />{vote.texto}</>;
+  return vote.estado === "votando" && h.onSeeVote
+    ? <button type="button" onClick={h.onSeeVote} aria-label="En votación. Ver en el chat" className={`${cls} min-h-11`}>{inner}</button>
+    : <span className={cls}>{inner}</span>;
+}
+
 /** «Más»: what does not fit on the row. */
 function IdeaMenu({ idea, h, withSchedule }: { idea: IdeaRow; h: IdeaHandlers; withSchedule?: boolean }) {
   const [open, setOpen] = useState(false);
   const items = [
     ...(withSchedule && h.canEdit ? [{ label: "Ponerle día", run: () => h.onSchedule(idea), danger: false }] : []),
     ...(h.canEdit ? [{ label: "Editar", run: () => h.onEdit(idea), danger: false }] : []),
+    ...(h.onPropose && !idea.votacion_id ? [{ label: "Proponer al grupo", run: () => h.onPropose?.(idea), danger: false }] : []),
     ...(h.canDelete(idea) ? [{ label: "Borrar", run: () => h.onDelete(idea), danger: true }] : []),
   ];
   if (items.length === 0) return null;
@@ -134,10 +151,13 @@ function IdeaItem({ idea, h, compact, draggable }: { idea: IdeaRow; h: IdeaHandl
   if (compact) {
     return (
       <li {...drag} className={`flex min-h-[60px] items-center gap-2 border-b border-app last:border-b-0 ${draggable && h.canEdit ? "cursor-grab" : ""}`}>
-        <button type="button" disabled={!h.canEdit} onClick={() => h.onSchedule(idea)} className="min-w-0 flex-1 text-left">
-          <span className="block truncate text-[15px] font-[var(--fw-semibold)] text-app">{idea.titulo}</span>
-          <IdeaMeta idea={idea} h={h} />
-        </button>
+        <div className="min-w-0 flex-1 py-1">
+          <button type="button" disabled={!h.canEdit} onClick={() => h.onSchedule(idea)} className="block w-full min-w-0 text-left">
+            <span className="block truncate text-[15px] font-[var(--fw-semibold)] text-app">{idea.titulo}</span>
+            <IdeaMeta idea={idea} h={h} />
+          </button>
+          <IdeaVote idea={idea} h={h} />
+        </div>
         <InterestButton idea={idea} h={h} compact />
         <IdeaMenu idea={idea} h={h} withSchedule />
       </li>
@@ -149,6 +169,7 @@ function IdeaItem({ idea, h, compact, draggable }: { idea: IdeaRow; h: IdeaHandl
       <div className="min-w-0">
         <span className="block truncate text-body font-[var(--fw-semibold)] text-app">{idea.titulo}</span>
         <IdeaMeta idea={idea} h={h} withLink />
+        <IdeaVote idea={idea} h={h} />
         <div className="-ml-1.5 mt-1 flex items-center gap-0.5">
           <InterestButton idea={idea} h={h} />
           <span className="flex-1" />
@@ -185,7 +206,7 @@ export function SinFechaRow({ ideas, onOpen }: { ideas: IdeaRow[]; onOpen: () =>
 }
 
 /** Desktop: compact card under the map, with the most wanted. */
-export function SinFechaCard({ ideas, h, onOpen, onAdd }: { ideas: IdeaRow[]; h: IdeaHandlers; onOpen: () => void; onAdd?: () => void }) {
+export function SinFechaCard({ ideas, h, onOpen, onAdd, onProposeNew }: { ideas: IdeaRow[]; h: IdeaHandlers; onOpen: () => void; onAdd?: () => void; onProposeNew?: () => void }) {
   if (ideas.length === 0) return null;
   return (
     <section aria-label="Sin fecha" className="mb-[var(--space-8)] hidden rounded-lg border border-app bg-surface px-3 lg:block">
@@ -195,6 +216,11 @@ export function SinFechaCard({ ideas, h, onOpen, onAdd }: { ideas: IdeaRow[]; h:
         {onAdd && (
           <button type="button" onClick={onAdd} aria-label="Añadir idea" className="-mr-2 flex size-11 items-center justify-center text-primary-token">
             <Plus className="size-[18px]" aria-hidden />
+          </button>
+        )}
+        {!onAdd && onProposeNew && (
+          <button type="button" onClick={onProposeNew} aria-label="Proponer al grupo" className="-mr-2 flex size-11 items-center justify-center text-primary-token">
+            <Vote className="size-[18px]" aria-hidden />
           </button>
         )}
       </div>
@@ -211,7 +237,7 @@ export function SinFechaCard({ ideas, h, onOpen, onAdd }: { ideas: IdeaRow[]; h:
 }
 
 /** The whole list: a sheet on the phone, a centred window on desktop. */
-export function SinFechaSheet({ ideas, h, onClose, onAdd }: { ideas: IdeaRow[]; h: IdeaHandlers; onClose: () => void; onAdd?: () => void }) {
+export function SinFechaSheet({ ideas, h, onClose, onAdd, onProposeNew }: { ideas: IdeaRow[]; h: IdeaHandlers; onClose: () => void; onAdd?: () => void; onProposeNew?: () => void }) {
   const { isClosing, requestClose } = useModalCloseAnimation(onClose);
   const compact = ideas.length > COMPACT_OVER;
   useEffect(() => {
@@ -235,6 +261,11 @@ export function SinFechaSheet({ ideas, h, onClose, onAdd }: { ideas: IdeaRow[]; 
         <div className="flex items-center gap-2 px-4 pb-1 pt-5">
           <h2 className="flex items-center gap-2 text-body font-[var(--fw-semibold)] text-app">Sin fecha <Count n={ideas.length} /></h2>
           <span className="flex-1" />
+          {!onAdd && onProposeNew && (
+            <button type="button" onClick={onProposeNew} className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-button)] bg-primary-token px-3 text-body-sm font-[var(--fw-semibold)] text-white">
+              <Vote className="size-4" aria-hidden />Proponer al grupo
+            </button>
+          )}
           {onAdd && (
             <button type="button" onClick={onAdd} className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-button)] bg-primary-token px-3 text-body-sm font-[var(--fw-semibold)] text-white">
               <Plus className="size-4" aria-hidden />Añadir idea

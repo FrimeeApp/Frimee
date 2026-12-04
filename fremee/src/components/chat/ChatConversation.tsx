@@ -59,7 +59,7 @@ import { AnswersSheet } from "@/components/chat/bitacora/AnswersSheet";
 import { ProposeSheet } from "@/components/chat/bitacora/ProposeSheet";
 import { useGroupProposals } from "@/components/chat/bitacora/useGroupProposals";
 import { crearPropuestaEndpoint } from "@/services/api/endpoints/propuestas.endpoint";
-import { canProposeToGroup, proposalSpine, tripRangeLabel, type ProposeDraft } from "@/lib/group-proposal";
+import { canProposeToGroup, proposalSpine, tripRangeLabel, type ProposeDraft, proposalPayload, proposeDays } from "@/lib/group-proposal";
 import { PollMoment, emitPollVote, pollState, pollWinner, type PollPlanAction } from "@/components/chat/bitacora/PollMoment";
 import { matchesText } from "@/lib/text-search";
 import { getOpenChat, setOpenChat } from "@/lib/open-chat";
@@ -2898,14 +2898,9 @@ export function ChatConversation({
 
       {proposeFrom && planId && planInfo && (() => {
         const madrid = (iso: string) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
-        const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Europe/Madrid" });
         const first = madrid(planInfo.inicio_at);
         const last = madrid(planInfo.fin_at);
-        const days: Array<{ value: string; label: string }> = [];
-        for (let t = Date.parse(first), n = 1; t <= Date.parse(last) && n <= 60; t += 86_400_000, n++) {
-          const iso = new Date(t).toISOString().slice(0, 10);
-          days.push({ value: iso, label: `${tripRangeLabel(iso, iso)} · Día ${n}` });
-        }
+        const days = proposeDays(first, last);
         const text = proposeFrom.msg && !parseMoment(proposeFrom.msg.texto) ? proposeFrom.msg.texto.trim() : "";
         const planMsgs = chat.miembros.length;
         const source = proposeFrom.msg
@@ -2915,20 +2910,9 @@ export function ChatConversation({
           setProposeBusy(true);
           setProposeError(null);
           try {
-            let payload: Record<string, unknown>;
-            if (d.objeto === "actividad") {
-              const h = d.hora || "10:00";
-              const ini = new Date(`${d.dia}T${h}:00`);
-              payload = { titulo: d.titulo, inicio_at: ini.toISOString(), fin_at: new Date(ini.getTime() + 3_600_000).toISOString(), lugar: d.sitio, lat: d.lat ?? null, lng: d.lng ?? null };
-            } else if (d.objeto === "fechas") {
-              payload = {
-                inicio_at: new Date(`${d.inicio}T${hora(planInfo.inicio_at)}:00`).toISOString(),
-                fin_at: new Date(`${d.fin}T${hora(planInfo.fin_at)}:00`).toISOString(),
-              };
-            } else {
-              payload = { nombre: d.nombre };
-            }
+            const payload = proposalPayload(d, planInfo);
             const r = await crearPropuestaEndpoint({ planId, chatId: chat.chat_id, tipo: d.tipo, objeto: d.objeto, payload });
+            // eslint-disable-next-line react-hooks/refs -- falso positivo: se ejecuta al enviar, no al pintar
             showMyServerMessage(r.mensaje_id, r.texto);
             void proposals.reload();
             // La sugerencia de @frimee de la que viene queda como «propuesta al grupo» (resultado = el tipo).
@@ -2939,6 +2923,7 @@ export function ChatConversation({
                 .then((claimed) => {
                   if (!claimed) return;
                   const done: ProposalMoment = { ...sug.data, estado: "descartada", resuelta_por: currentUserId, resuelta_por_nombre: meName, resuelta_at: new Date().toISOString(), resultado: `propuesta_al_grupo:${d.tipo}` };
+                  // eslint-disable-next-line react-hooks/refs -- falso positivo: se ejecuta al enviar, no al pintar
                   replaceMsgTexto(sug.msg.id, JSON.stringify(done));
                 })
                 .catch((e) => logError("Error marcando la sugerencia", e));
@@ -2961,6 +2946,7 @@ export function ChatConversation({
             source={source}
             current={{ inicio: first, fin: last, nombre: planInfo.titulo }}
             days={days}
+            allowOpen={may.create}
             initial={proposeFrom.initial ?? (text && text.length <= 80 ? { titulo: text } : undefined)}
             suggested={proposeFrom.suggested}
             busy={proposeBusy}
@@ -3006,11 +2992,13 @@ export function ChatConversation({
                 clientId: addPanel.clientId, chatId: chat.chat_id, planId: v.planId, titulo: v.titulo, tipo: v.tipo,
                 inicio: v.inicio, fin: v.fin, ubicacionNombre: v.ubicacionNombre, lat: v.lat, lng: v.lng, origenId: m.id,
               });
+              // eslint-disable-next-line react-hooks/refs -- falso positivo: se ejecuta al enviar, no al pintar
               showMyServerMessage(r.mensaje_id, r.texto);
               const mark = parseMoment(r.texto);
               setAddedToast({ planId: v.planId, planTitulo: mark?.type === "hito_plan" ? mark.plan_titulo ?? "el plan" : "el plan", mensajeId: r.mensaje_id });
             }}
             onCreatePlan={planId ? undefined : (g) => { setAddPanel(null); setCreatePlan({ guarda: g }); }}
+            allowOpenProposal={may.create}
             onPropose={planId && canProposeToGroup(chat.miembros.length) && mo?.type !== "poll" ? async (tipoPropuesta, v) => {
               // Con lo que ya tiene el panel: sin volver a rellenar nada.
               const r = await crearPropuestaEndpoint({
@@ -3749,7 +3737,7 @@ export function ChatConversation({
                           onShowAnswers={() => setAnswersFor(view.row.id)}
                           onCloseVoting={view.row.tipo === "todos" && (view.row.created_by === currentUserId || iAmAdmin) ? () => { void proposals.close(view); } : undefined}
                           onWithdraw={view.row.created_by === currentUserId ? () => { void proposals.withdraw(view); } : undefined}
-                          onOpenInPlan={planId && view.moment.estado !== "rechazada" && view.moment.estado !== "empate" ? () => router.push(`/plans/${planId}?tab=itinerario`) : undefined}
+                          onOpenInPlan={planId && view.moment.estado !== "rechazada" && view.moment.estado !== "empate" ? () => router.push(`/plans/${planId}?tab=itinerario${view.moment.sin_dia ? "&ideas=1" : ""}`) : undefined}
                         />
                       </div>
                       {reactionChip}

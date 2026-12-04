@@ -84,7 +84,7 @@ const Skel = ({ w }: { w: string }) => <span aria-hidden className="skel-live bl
 const fieldCls = "h-[40px] w-full min-w-0 bg-transparent text-[15px] text-app outline-none placeholder:text-muted";
 
 export function AddToPlanPanel({
-  status, prefill, suggested, plan, currentUserId, anchor, onClose, onAdd, onMoreOptions, onCreatePlan, onPropose,
+  status, prefill, suggested, plan, currentUserId, anchor, onClose, onAdd, onMoreOptions, onCreatePlan, onPropose, allowOpenProposal = true,
 }: {
   /** thinking: @frimee is still reading; ready: there is data; failed: it found nothing to use. */
   status: "thinking" | "ready" | "failed";
@@ -105,6 +105,8 @@ export function AddToPlanPanel({
    * has (type, place, start and end), so nothing is filled in twice.
    */
   onPropose?: (tipo: "abierta" | "todos", values: PanelValues) => Promise<void>;
+  /** «Abierta» entra ya en el plan: solo para quien puede crear actividades. */
+  allowOpenProposal?: boolean;
   /** Chats without a plan: «Crear un plan nuevo» with this chat, keeping what is being added. */
   onCreatePlan?: (guarda: Guarda) => void;
 }) {
@@ -353,7 +355,7 @@ export function AddToPlanPanel({
           <div className="w-full">
             <p className="text-[13px] font-[var(--fw-semibold)] text-muted">Proponer al grupo</p>
             <div role="group" aria-label="Cómo lo proponéis" className="mt-[6px] flex gap-[8px]">
-              {([["abierta", "Abierta", "Se apunta quien quiera"], ["todos", "Para todos", "Lo vota el grupo"]] as const).map(([k, label, sub]) => (
+              {([["abierta", "Abierta", "Se apunta quien quiera"], ["todos", "Para todos", "Lo vota el grupo"]] as const).filter(([k]) => allowOpenProposal || k !== "abierta").map(([k, label, sub]) => (
                 <button key={k} type="button" disabled={!valid || busy} onClick={() => void proponer(k)}
                   className="flex min-h-[56px] flex-1 flex-col items-start justify-center rounded-[8px] bg-[var(--primary)] px-[14px] py-[8px] text-left text-[var(--bg)] transition-opacity hover:opacity-90 disabled:bg-[var(--surface-2)] disabled:text-muted">
                   <span className="text-[15px] font-[var(--fw-semibold)]">{busy ? "Enviando…" : label}</span>
