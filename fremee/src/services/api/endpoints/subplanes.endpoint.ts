@@ -67,11 +67,11 @@ export async function setSubplanLink(subplanId: number, link: string): Promise<v
   if (error) throw error;
 }
 
-/** Fotos y vídeos del álbum puestos a mano en una actividad. */
+/** Fotos y vídeos que se ven en una actividad: los puestos a mano y los que caen por su hora. */
 export async function countSubplanPhotos(subplanId: number): Promise<number> {
-  const { count, error } = await createBrowserSupabaseClient().from("plan_fotos").select("id", { count: "exact", head: true }).eq("subplan_id", subplanId);
+  const { data, error } = await createBrowserSupabaseClient().rpc("fn_subplan_fotos_contar", { p_subplan_id: subplanId });
   if (error) throw error;
-  return count ?? 0;
+  return Number(data ?? 0);
 }
 
 export type CreateSubplanParams = {

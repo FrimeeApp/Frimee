@@ -117,7 +117,7 @@ function vueloMeta(tipo: string, entityId: string | null): { href: string | null
  * entity_id = {plan_id, subplan_id, actividad, plan_titulo, accion, cuando, concepto?, importe_antes?, importe_despues?}.
  */
 function actividadMeta(tipo: string, entityId: string | null, sinAutor = false): { href: string | null; label: string } {
-  let m: { plan_id?: string; actividad?: string; accion?: string; cuando?: string; concepto?: string; importe_antes?: number; importe_despues?: number; gastos?: number; total?: number; actividades?: number; plan_titulo?: string; por_fechas?: boolean } = {};
+  let m: { plan_id?: string; actividad?: string; accion?: string; cuando?: string; concepto?: string; importe_antes?: number; importe_despues?: number; gastos?: number; total?: number; actividades?: number; plan_titulo?: string; por_fechas?: boolean; dias?: number[] } = {};
   try {
     m = JSON.parse(entityId ?? "") as typeof m;
   } catch {
@@ -132,6 +132,11 @@ function actividadMeta(tipo: string, entityId: string | null, sinAutor = false):
     case "actividad_salio": return { href: plan, label: `ya no va a ${actividad}.` };
     case "actividad_anadido": return { href: plan, label: `te ha añadido a ${actividad}${m.cuando ? `, que es el ${m.cuando}` : ""}.` };
     case "actividad_quitado": return { href: plan, label: `te ha quitado de ${actividad}.` };
+    case "actividades_eliminadas": {
+      const dias = m.dias ?? [];
+      const cuales = dias.length > 1 ? `de los días ${dias.slice(0, -1).join(", ")} y ${dias[dias.length - 1]}` : `del día ${dias[0] ?? "que se ha quitado"}`;
+      return { href: m.plan_id ? `${plan}?tab=itinerario` : null, label: `Al cambiar las fechas${m.plan_titulo ? ` de ${m.plan_titulo}` : ""} se han eliminado todas las actividades ${cuales}.` };
+    }
     case "actividad_sin_fecha": {
       if (m.por_fechas) {
         const que = (m.actividades ?? 1) > 1 ? `${m.actividades} actividades en las que estabas han pasado` : `«${actividad}» ha pasado`;
@@ -330,12 +335,12 @@ export function NotifItem({
   const isJoinRequest = n.tipo === "plan_join_request" && Boolean(added?.planId && added.userId);
   const pollReopen = n.tipo === "sello_nuevo" ? { href: `/passport/new-stamp?plan=${n.entity_id}`, label: "" } : n.tipo === "poll_reopen" ? pollReopenMeta(n.entity_id) : n.tipo === "poll_draw" ? pollDrawMeta(n.entity_id) : n.tipo.startsWith("pago_") ? pagoMeta(n.tipo, n.entity_id) : n.tipo.startsWith("vuelo_") ? vueloMeta(n.tipo, n.entity_id) : null;
   // Participantes por actividad: el aviso de gasto para quien se ha movido llega sin autor y se firma como Frimee.
-  const actividad = n.tipo.startsWith("actividad_") || n.tipo.startsWith("gasto_")
+  const actividad = n.tipo.startsWith("actividad_") || n.tipo === "actividades_eliminadas" || n.tipo.startsWith("gasto_")
     ? actividadMeta(n.tipo, n.entity_id, !n.actor_id)
     : n.tipo.startsWith("propuesta_") ? propuestaMeta(n.tipo, n.entity_id)
     : n.tipo.startsWith("idea_") ? ideaMeta(n.tipo, n.entity_id) : null;
   const comoFrimee = n.tipo === "recordatorio_deuda" || n.tipo === "sello_nuevo" || n.tipo.startsWith("vuelo_propio_")
-    || ((n.tipo === "gasto_recalculado" || n.tipo === "actividad_sin_fecha") && !n.actor_id) || n.tipo === "propuesta_resultado";
+    || ((n.tipo === "gasto_recalculado" || n.tipo === "actividad_sin_fecha" || n.tipo === "actividades_eliminadas") && !n.actor_id) || n.tipo === "propuesta_resultado";
   // Lo que el grupo ha aprobado y espera a un admin se responde desde aquí.
   const pendingId = n.tipo === "propuesta_pendiente" ? propuestaMeta(n.tipo, n.entity_id).proposalId : undefined;
   const router = useRouter();
