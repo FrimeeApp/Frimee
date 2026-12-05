@@ -8,11 +8,11 @@ import {
   TrainFront, TramFront, UtensilsCrossed, X,
 } from "lucide-react";
 import {
-  createSubplan, updateSubplan, deleteSubplan,
+  createSubplan, updateSubplan, deleteSubplan, setSubplanLink, countSubplanPhotos,
   type SubplanRow, type TipoSubplan, TIPOS_TRANSPORTE,
 } from "@/services/api/endpoints/subplanes.endpoint";
 import { moveSubplanToIdeas, saveIdea, scheduleIdea, type IdeaRow } from "@/services/api/endpoints/ideas.endpoint";
-import { defaultGoing, sortIdeas } from "@/components/plans/ideas/ideasModel";
+import { defaultGoing, sortIdeas, moveWarningText, normalizeLink } from "@/components/plans/ideas/ideasModel";
 import { loadGoogleMapsScript } from "@/lib/googleMaps";
 import LocationAutocomplete, { type Coords } from "@/components/plans/LocationAutocomplete";
 import { isoDateOnly, timeToMin } from "./plan-utils";
@@ -274,7 +274,7 @@ export type AddSheetProps = {
   /** Deleting it with its expenses: all of them yours, or you are an admin. */
   canDeleteExpenses?: boolean;
   /** What to confirm before it loses its day (it has expenses). */
-  moveWarning?: string;
+  moveExpenses?: { count: number; total: string };
   /** «Actividades nuevas»: what the plan says about who goes to a new one. */
   newActivities?: "todos" | "abierta";
   /** Para «Quién va» al editar: solo un admin añade o quita a otras personas. */
@@ -289,12 +289,12 @@ export function AddSubplanSheet({
   planId, planStartDate, planEndDate, planTitle, subplanes,
   onClose, onSaved, onDeleted, gastosCount = 0, initialTitulo, initialHora, initialTipo, initialUbicacion, initialDate, initialSubplan,
   isAdmin = false, activityExpenses, onParticipantsChanged, initialStep,
-  idea = null, ideaMode, initialNoDay = false, ideas = [], onPickIdea, onIdeasChanged, canDelete = true, canDeleteExpenses = true, moveWarning, newActivities = "todos",
+  idea = null, ideaMode, initialNoDay = false, ideas = [], onPickIdea, onIdeasChanged, canDelete = true, canDeleteExpenses = true, moveExpenses, newActivities = "todos",
 }: AddSheetProps) {
   const scheduling = Boolean(idea) && ideaMode === "schedule";
   const editingIdea = Boolean(idea) && ideaMode === "edit";
   const { isClosing, requestClose } = useModalCloseAnimation(onClose);
-  const { toast } = useToast();
+  const { toast, toastError } = useToast();
 
   const toLocalDate = (iso: string) => {
     const d = new Date(iso);
@@ -330,7 +330,7 @@ export function AddSubplanSheet({
   const [nombreTocado,       setNombreTocado]       = useState(Boolean(initialSubplan || idea || initialTitulo));
   const [descripcion,        setDescripcion]        = useState(initialSubplan?.descripcion ?? idea?.descripcion ?? "");
   const [noDay,              setNoDay]              = useState(initialNoDay || editingIdea);
-  const [enlace,             setEnlace]             = useState(idea?.link ?? "");
+  const [enlace,             setEnlace]             = useState(initialSubplan?.link ?? idea?.link ?? "");
   const [fecha,              setFecha]              = useState(defaultDate);
   const [fechaFin,           setFechaFin]           = useState<string | null>(initialEndDate && initialEndDate !== defaultDate ? initialEndDate : null);
   const [variosDias,         setVariosDias]         = useState(Boolean(initialEndDate && initialEndDate !== defaultDate));
@@ -361,6 +361,16 @@ export function AddSubplanSheet({
   const [discardOpen,        setDiscardOpen]        = useState(false);
   const [moveOpen,           setMoveOpen]           = useState(false);
   const [deleteOpen,         setDeleteOpen]         = useState(false);
+  const [movePhotos,         setMovePhotos]         = useState(0);
+  const movingId = initialSubplan?.id;
+  useEffect(() => {
+    if (!movingId) return;
+    let cancelled = false;
+    // Si no se pueden contar, el aviso sale sin ellas.
+    countSubplanPhotos(movingId).then((n) => { if (!cancelled) setMovePhotos(n); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [movingId]);
+  const moveWarning = moveWarningText(moveExpenses ?? null, movePhotos);
   const [deleteGastos,       setDeleteGastos]       = useState(false);
   const [step,               setStep]               = useState(initialStep ?? 1);
   const [error,              setError]              = useState<string | null>(null);
@@ -582,10 +592,23 @@ export function AddSubplanSheet({
         return;
       }
 
+      const link = normalizeLink(enlace);
+      // La actividad ya está guardada: si solo falla el enlace se dice, sin repetir el guardado.
+      const saveLink = async (subplanId: number) => {
+        if (link === (initialSubplan?.link ?? "")) return initialSubplan?.link ?? null;
+        try {
+          await setSubplanLink(subplanId, link);
+          return link || null;
+        } catch {
+          toastError("La actividad se ha guardado, pero el enlace no.");
+          return initialSubplan?.link ?? null;
+        }
+      };
+
       let saved: SubplanRow;
       if (initialSubplan) {
         await updateSubplan({ subplanId: initialSubplan.id, ...apiInput });
-        saved = { ...initialSubplan, ...normalized, ruta_polyline: null, duracion_viaje: null, distancia_viaje: null };
+        saved = { ...initialSubplan, ...normalized, link: await saveLink(initialSubplan.id), ruta_polyline: null, duracion_viaje: null, distancia_viaje: null };
       } else {
         const newId = await createSubplan({
           planId, ...apiInput,
@@ -595,7 +618,7 @@ export function AddSubplanSheet({
         });
         saved = {
           id: newId, plan_id: planId, parent_subplan_id: null,
-          ...normalized,
+          ...normalized, link: await saveLink(newId),
           ubicacion_direccion: null, ubicacion_fin_direccion: null,
           duracion_viaje: null, distancia_viaje: null, ruta_polyline: null,
           orden: 0, estado: "ACTIVO",
@@ -627,7 +650,7 @@ export function AddSubplanSheet({
       // Expenses, bookings and who goes stay with it. A retry after this finds the idea already made.
       const ideaId = initialSubplan ? movedRef.current ?? (movedRef.current = await moveSubplanToIdeas(initialSubplan.id)) : idea?.id ?? null;
       await saveIdea({
-        planId, ideaId, tipo: type, titulo: titulo.trim(), descripcion: descripcion.trim(), link: enlace.trim(),
+        planId, ideaId, tipo: type, titulo: titulo.trim(), descripcion: descripcion.trim(), link: normalizeLink(enlace),
         ubicacionNombre: ubicacion.trim(),
         ubicacionLat: ubicacionCoords?.lat ?? null, ubicacionLng: ubicacionCoords?.lng ?? null,
         ubicacionFinNombre: esTransporte ? ubicacionFin.trim() : null,
@@ -986,14 +1009,14 @@ export function AddSubplanSheet({
                 />
               )}
               {!noDay && solapesVisibles.length > 0 && <OverlapNotice className="mt-3" conflicts={solapesVisibles} people={people} meId={user?.id} />}
-              {noDay && (
+              {!idea || noDay ? (
                 <>
                   <WizardSection title="Enlace" optional />
                   <div className="wz-fld">
                     <input aria-label="Enlace" type="url" inputMode="url" value={enlace} onChange={(e) => setEnlace(e.target.value)} placeholder="https://" />
                   </div>
                 </>
-              )}
+              ) : null}
               <WizardSection title="Descripción" optional />
               <div className="wz-fld">
                 <textarea
@@ -1056,7 +1079,7 @@ export function AddSubplanSheet({
       <DiscardChangesDialog
         open={moveOpen}
         title="Pasar a Sin fecha"
-        message={moveWarning}
+        message={moveWarning ?? ""}
         confirmLabel="Pasar"
         tone="primary"
         onCancel={() => setMoveOpen(false)}

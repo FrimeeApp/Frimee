@@ -33,5 +33,18 @@ export function useIdeaDelete(onDone: () => void) {
     toast("Idea borrada", "success", { label: "Deshacer", onClick: () => { clearTimeout(timer); show(idea.id); } });
   };
 
-  return { hidden, remove };
+  /** «Borrar las N»: one «Deshacer» for all. */
+  const removeMany = (ideas: IdeaRow[]) => {
+    setHidden((prev) => new Set([...prev, ...ideas.map((i) => i.id)]));
+    const timer = setTimeout(() => {
+      void Promise.allSettled(ideas.map((i) => deleteIdea(i.id).catch((error: unknown) => { show(i.id); throw error; })))
+        .then((results) => {
+          if (results.some((r) => r.status === "rejected")) toastError("Algunas ideas no se han podido borrar. Vuelve a intentarlo.");
+          onDone();
+        });
+    }, UNDO_MS);
+    toast(`${ideas.length} ideas borradas`, "success", { label: "Deshacer", onClick: () => { clearTimeout(timer); ideas.forEach((i) => show(i.id)); } });
+  };
+
+  return { hidden, remove, removeMany };
 }

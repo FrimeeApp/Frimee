@@ -226,3 +226,18 @@ export async function fetchUserRelatedPlans(params: { userId: string; limit?: nu
   if (error) throw error;
   return (data ?? []) as PlanByIdRow[];
 }
+
+/** Una actividad que dejaría de caber con las fechas nuevas. */
+export type LeftoverActivity = { id: number; titulo: string; inicio_at: string };
+
+export async function fetchPlanDatesEffect(planId: number, inicioAt: string, finAt: string): Promise<LeftoverActivity[]> {
+  const { data, error } = await createBrowserSupabaseClient().rpc("fn_plan_fechas_efecto", { p_plan_id: planId, p_ini: inicioAt, p_fin: finAt });
+  if (error) throw error;
+  return (data ?? []) as LeftoverActivity[];
+}
+
+/** Cambia las fechas moviendo las actividades: el Día 1 sigue siendo el Día 1. */
+export async function changePlanDates(planId: number, inicioAt: string, finAt: string, leftovers: "sin_fecha" | "eliminar" | null): Promise<void> {
+  const { error } = await createBrowserSupabaseClient().rpc("fn_plan_fechas_cambiar", { p_plan_id: planId, p_ini: inicioAt, p_fin: finAt, p_sobran: leftovers });
+  if (error) throw error;
+}

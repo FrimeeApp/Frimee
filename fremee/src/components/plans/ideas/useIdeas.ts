@@ -5,17 +5,22 @@ import { createBrowserSupabaseClient } from "@/services/supabase/client";
 import { createRealtimeTopic } from "@/lib/realtime";
 import { fetchIdeas, setIdeaInterest, type IdeaRow } from "@/services/api/endpoints/ideas.endpoint";
 
-type State = { planId: number; ideas: IdeaRow[] };
+export type IdeasStatus = "loading" | "ready" | "error";
 
-/** The plan's ideas, live. Empty until they load, and if they cannot be read the section just does not show. */
+type State = { planId: number; ideas: IdeaRow[]; status: IdeasStatus };
+
+/** The plan's ideas, live. Once read, a failed refresh keeps what there was. */
 export function useIdeas(planId: number, onError: (message: string) => void) {
-  const [state, setState] = useState<State>({ planId, ideas: [] });
+  const [state, setState] = useState<State>({ planId, ideas: [], status: "loading" });
 
   const reload = useCallback(() => {
     if (!planId) return;
     fetchIdeas(planId)
-      .then((ideas) => setState({ planId, ideas }))
-      .catch((error: unknown) => console.error("[useIdeas]", error));
+      .then((ideas) => setState({ planId, ideas, status: "ready" }))
+      .catch((error: unknown) => {
+        console.error("[useIdeas]", error);
+        setState((prev) => (prev.planId === planId && prev.status === "ready" ? prev : { planId, ideas: [], status: "error" }));
+      });
   }, [planId]);
 
   useEffect(() => {
@@ -52,5 +57,11 @@ export function useIdeas(planId: number, onError: (message: string) => void) {
     });
   }, [onError, reload]);
 
-  return { ideas: state.planId === planId ? state.ideas : [], reload, toggleInterest };
+  const retry = useCallback(() => {
+    setState({ planId, ideas: [], status: "loading" });
+    reload();
+  }, [planId, reload]);
+
+  const mine = state.planId === planId;
+  return { ideas: mine ? state.ideas : [], status: mine ? state.status : "loading", reload, retry, toggleInterest };
 }

@@ -374,7 +374,7 @@ export default function CreatePlanModal({ open, onClose, onCreate, currentUserId
     setSaving(true);
     setFailed(false);
     try {
-      await onCreate({
+      const result = await onCreate({
         title: title.trim(),
         description: description.trim(),
         location: location.trim(),
@@ -386,7 +386,8 @@ export default function CreatePlanModal({ open, onClose, onCreate, currentUserId
         budget: editing ? null : parseAmount(budgetText),
       });
       setSaving(false);
-      requestClose();
+      // «false»: se ha echado atrás en una confirmación; el formulario sigue como estaba.
+      if (result !== false) requestClose();
     } catch (error) {
       console.error("[nuevo-plan] save failed:", (error as { message?: string })?.message ?? error);
       setSaving(false);

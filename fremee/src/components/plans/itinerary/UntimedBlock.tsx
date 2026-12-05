@@ -1,6 +1,7 @@
 "use client";
 
-import { Clock, ClockPlus } from "lucide-react";
+import { webLink } from "@/components/plans/ideas/ideasModel";
+import { Clock, ClockPlus, Link as LinkIcon } from "lucide-react";
 import type { SubplanRow } from "@/services/api/endpoints/subplanes.endpoint";
 import { WhoGoesBadge } from "@/components/plans/participants/WhoGoes";
 import { goingIds } from "@/components/plans/participants/participantsModel";
@@ -47,6 +48,11 @@ export function UntimedBlock({ rows, people, meId, onOpen, onSetTime }: Props) {
                 <button type="button" onClick={() => onOpen(row)} className="flex min-w-0 flex-1 items-center gap-x-3 text-left">{body}</button>
               ) : (
                 <div className="flex min-w-0 flex-1 items-center gap-x-3">{body}</div>
+              )}
+              {webLink(row.link) && (
+                <a href={webLink(row.link)!} target="_blank" rel="noreferrer noopener" aria-label={`Abrir el enlace de ${row.titulo}`} className="inline-flex size-11 shrink-0 items-center justify-center text-muted hover:text-primary-token">
+                  <LinkIcon className="size-4" aria-hidden />
+                </a>
               )}
               {onSetTime && (
                 <button type="button" onClick={() => onSetTime(row)} aria-label={`Ponerle hora a ${row.titulo}`} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 px-1.5 text-body-sm font-[var(--fw-semibold)] text-primary-token">

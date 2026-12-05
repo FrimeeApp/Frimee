@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { markParkedExpenses, moveWithExpensesText, ideaVote } from "../src/components/plans/ideas/ideasModel.ts";
+import { markParkedExpenses, moveWarningText, normalizeLink, webLink, ideaVote } from "../src/components/plans/ideas/ideasModel.ts";
 
 const idea = { titulo: "Surf", subplan_id: 7 } as never;
 
@@ -15,8 +15,18 @@ test("una idea que nunca fue actividad no marca nada", () => {
 });
 
 test("aviso al pasar a «Sin fecha»", () => {
-  assert.equal(moveWithExpensesText(1, "60,00 €"), "Tiene un gasto de 60,00 €. Se queda con la idea.");
-  assert.equal(moveWithExpensesText(3, "80,00 €"), "Tiene 3 gastos por 80,00 €. Se quedan con la idea.");
+  assert.equal(moveWarningText(null, 0), null);
+  assert.equal(moveWarningText({ count: 1, total: "60,00 €" }, 0), "Tiene un gasto de 60,00 €. Se queda con la idea.");
+  assert.equal(moveWarningText({ count: 3, total: "80,00 €" }, 2), "Tiene 3 gastos por 80,00 € y 2 fotos puestas en ella. Se quedan con la idea.");
+  assert.equal(moveWarningText(null, 1), "Tiene una foto puesta en ella. Se queda con la idea.");
+});
+
+test("enlaces: se completa la web y no se enlaza lo demás", () => {
+  assert.equal(normalizeLink(" www.surf.pt/clases "), "https://www.surf.pt/clases");
+  assert.equal(normalizeLink("http://surf.pt"), "http://surf.pt");
+  assert.equal(normalizeLink("preguntar a Ana"), "preguntar a Ana");
+  assert.equal(webLink("javascript:alert(1)"), null);
+  assert.equal(webLink("https://surf.pt"), "https://surf.pt");
 });
 
 test("lo que ha dicho el grupo: en votación manda sobre aprobada", () => {

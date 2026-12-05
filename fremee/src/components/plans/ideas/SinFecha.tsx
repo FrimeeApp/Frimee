@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { DiscardChangesDialog } from "@/components/ui/DiscardChangesDialog";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CalendarPlus, ChevronRight, Lightbulb, MoreHorizontal, Plus, Star, Check, Vote, Hourglass } from "lucide-react";
+import { CalendarPlus, ChevronRight, Lightbulb, MoreHorizontal, Plus, Star, Check, Vote, Hourglass, Receipt, Pencil, Trash2 } from "lucide-react";
 import type { IdeaRow } from "@/services/api/endpoints/ideas.endpoint";
 import { AvatarStack } from "@/components/ui/AvatarStack";
 import { CloseX } from "@/components/ui/CloseX";
 import { DraggableBottomSheet } from "@/components/ui/DraggableBottomSheet";
 import { useModalCloseAnimation } from "@/hooks/useModalCloseAnimation";
 import type { WhoGoesPerson } from "@/lib/who-goes";
-import { ideasPreview, ideaVote, sortIdeas } from "./ideasModel";
+import { ideasPreview, ideaVote, sortIdeas, webLink } from "./ideasModel";
 
 /** «Sin fecha» (sf-* boards): the plan's ideas with no day yet. */
 
@@ -33,6 +34,9 @@ export type IdeaHandlers = {
   onPropose?: (idea: IdeaRow) => void;
   /** To the vote, in the plan's chat. */
   onSeeVote?: () => void;
+  /** What has been paid for it, when it used to be an activity. */
+  expenses?: (idea: IdeaRow) => { texto: string; open: () => void } | null;
+  onDeleteMany: (ideas: IdeaRow[]) => void;
 };
 
 const firstName = (nombre: string) => nombre.split(" ")[0];
@@ -79,7 +83,7 @@ function IdeaMeta({ idea, h, withLink }: { idea: IdeaRow; h: IdeaHandlers; withL
   const creator = h.people.find((p) => p.id === idea.creado_por_user_id);
   const by = creator ? (creator.id === h.meId ? "tú" : `de ${firstName(creator.nombre)}`) : null;
   // Only web links: anything else is not made clickable.
-  const link = withLink && idea.link && /^https?:\/\//i.test(idea.link) ? idea.link : null;
+  const link = withLink ? webLink(idea.link) : null;
   return (
     <span className="block truncate text-[13px] text-muted">
       {[idea.ubicacion_nombre.split(",")[0], by].filter(Boolean).join(" · ")}
@@ -87,6 +91,41 @@ function IdeaMeta({ idea, h, withLink }: { idea: IdeaRow; h: IdeaHandlers; withL
         <> · <a href={link} target="_blank" rel="noreferrer noopener" className="underline">enlace</a></>
       )}
     </span>
+  );
+}
+
+function IdeaExpenses({ idea, h }: { idea: IdeaRow; h: IdeaHandlers }) {
+  const expenses = h.expenses?.(idea);
+  if (!expenses) return null;
+  return (
+    <button type="button" onClick={expenses.open} aria-label={`${expenses.texto}. Ver en Gastos`} className="mr-2 mt-1 inline-flex min-h-11 items-center gap-1.5 text-[13px] tabular-nums text-muted underline underline-offset-[3px] hover:text-primary-token">
+      <Receipt className="size-[13px]" aria-hidden />{expenses.texto}
+    </button>
+  );
+}
+
+/** While the ideas load (only if it takes a while, so plans without ideas don't flash) and if they can't be read. */
+export function IdeasState({ status, onRetry, className }: { status: "loading" | "ready" | "error"; onRetry: () => void; className: string }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (status !== "loading") return;
+    const timer = setTimeout(() => setSlow(true), 800);
+    return () => { clearTimeout(timer); setSlow(false); };
+  }, [status]);
+  if (status === "error") {
+    return (
+      <div role="alert" className={`min-h-[60px] items-center gap-3 rounded-lg border border-dashed border-[var(--border-strong)] py-2 pl-3 pr-1 text-body-sm text-muted ${className}`}>
+        <span className="min-w-0 flex-1">No se pudo cargar «Sin fecha».</span>
+        <button type="button" onClick={onRetry} className="min-h-11 px-2 font-[var(--fw-semibold)] text-primary-token">Reintentar</button>
+      </div>
+    );
+  }
+  if (status !== "loading" || !slow) return null;
+  return (
+    <div className={className}>
+      <span role="status" className="sr-only">Cargando «Sin fecha»</span>
+      <div aria-hidden className="h-[60px] w-full animate-pulse rounded-lg bg-surface-2 motion-reduce:animate-none" />
+    </div>
   );
 }
 
@@ -102,34 +141,53 @@ function IdeaVote({ idea, h }: { idea: IdeaRow; h: IdeaHandlers }) {
     : <span className={cls}>{inner}</span>;
 }
 
+/** Height of a menu item, to know whether the menu fits under its button. */
+const MENU_ITEM = 44;
+
 /** «Más»: what does not fit on the row. */
 function IdeaMenu({ idea, h, withSchedule }: { idea: IdeaRow; h: IdeaHandlers; withSchedule?: boolean }) {
-  const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState<{ up: boolean } | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const items = [
-    ...(withSchedule && h.canEdit ? [{ label: "Ponerle día", run: () => h.onSchedule(idea), danger: false }] : []),
-    ...(h.canEdit ? [{ label: "Editar", run: () => h.onEdit(idea), danger: false }] : []),
-    ...(h.onPropose && !idea.votacion_id ? [{ label: "Proponer al grupo", run: () => h.onPropose?.(idea), danger: false }] : []),
-    ...(h.canDelete(idea) ? [{ label: "Borrar", run: () => h.onDelete(idea), danger: true }] : []),
+    ...(withSchedule && h.canEdit ? [{ label: "Ponerle día", Icon: CalendarPlus, run: () => h.onSchedule(idea), danger: false }] : []),
+    ...(h.canEdit ? [{ label: "Editar", Icon: Pencil, run: () => h.onEdit(idea), danger: false }] : []),
+    ...(h.onPropose && !idea.votacion_id ? [{ label: "Proponer al grupo", Icon: Vote, run: () => h.onPropose?.(idea), danger: false }] : []),
+    ...(h.canDelete(idea) ? [{ label: "Borrar", Icon: Trash2, run: () => h.onDelete(idea), danger: true }] : []),
   ];
   if (items.length === 0) return null;
+  const toggle = () => {
+    trigger.current?.focus();
+    const below = window.innerHeight - (trigger.current?.getBoundingClientRect().bottom ?? 0);
+    setMenu((m) => (m ? null : { up: below < items.length * MENU_ITEM + 24 }));
+  };
   return (
-    <div className="relative shrink-0" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
+    <div
+      className="relative shrink-0"
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(null); }}
+      onKeyDown={(e) => {
+        // Only the menu closes, not the window it is in.
+        if (e.key === "Escape" && menu) { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); setMenu(null); trigger.current?.focus(); }
+      }}
+    >
       <button
-        type="button" aria-haspopup="menu" aria-expanded={open} aria-label={`Más opciones de ${idea.titulo}`}
-        onClick={(e) => { e.currentTarget.focus(); setOpen((v) => !v); }}
-        className="flex size-11 items-center justify-center text-muted"
+        ref={trigger} type="button" aria-haspopup="menu" aria-expanded={menu !== null} aria-label={`Más opciones de ${idea.titulo}`}
+        onClick={toggle}
+        className="group flex size-11 items-center justify-center text-muted"
       >
-        <MoreHorizontal className="size-[18px]" aria-hidden />
+        <span className="flex size-8 items-center justify-center rounded-lg group-hover:bg-surface-2 group-aria-expanded:bg-surface-2 group-aria-expanded:text-app">
+          <MoreHorizontal className="size-[18px]" aria-hidden />
+        </span>
       </button>
-      {open && (
-        <div role="menu" className="absolute right-0 top-[44px] z-20 min-w-[160px] rounded-lg border border-app bg-app py-1 shadow-elev-3">
-          {items.map((item) => (
+      {menu && (
+        <div role="menu" aria-label={`Opciones de ${idea.titulo}`} className={`absolute right-1.5 z-20 w-52 rounded-lg border border-app bg-[var(--bg)] p-1 shadow-elev-3 ${menu.up ? "bottom-[40px]" : "top-[40px]"}`}>
+          {items.map(({ label, Icon, run, danger }) => (
             <button
-              key={item.label} type="button" role="menuitem"
-              onClick={() => { setOpen(false); item.run(); }}
-              className={`flex min-h-11 w-full items-center px-3 text-left text-body-sm hover:bg-surface-2 ${item.danger ? "text-[var(--error)]" : "text-app"}`}
+              key={label} type="button" role="menuitem"
+              onClick={() => { setMenu(null); run(); }}
+              className={`flex min-h-11 w-full items-center gap-3 rounded-md px-2 text-left text-body-sm hover:bg-surface-2 ${danger ? "text-[var(--error)]" : "text-app"} ${danger && items.length > 1 ? "mt-1 border-t border-app" : ""}`}
             >
-              {item.label}
+              <Icon className={`size-4 shrink-0 ${danger ? "" : "text-muted"}`} aria-hidden />
+              {label}
             </button>
           ))}
         </div>
@@ -156,6 +214,7 @@ function IdeaItem({ idea, h, compact, draggable }: { idea: IdeaRow; h: IdeaHandl
             <span className="block truncate text-[15px] font-[var(--fw-semibold)] text-app">{idea.titulo}</span>
             <IdeaMeta idea={idea} h={h} />
           </button>
+          <IdeaExpenses idea={idea} h={h} />
           <IdeaVote idea={idea} h={h} />
         </div>
         <InterestButton idea={idea} h={h} compact />
@@ -169,6 +228,7 @@ function IdeaItem({ idea, h, compact, draggable }: { idea: IdeaRow; h: IdeaHandl
       <div className="min-w-0">
         <span className="block truncate text-body font-[var(--fw-semibold)] text-app">{idea.titulo}</span>
         <IdeaMeta idea={idea} h={h} withLink />
+        <IdeaExpenses idea={idea} h={h} />
         <IdeaVote idea={idea} h={h} />
         <div className="-ml-1.5 mt-1 flex items-center gap-0.5">
           <InterestButton idea={idea} h={h} />
@@ -290,10 +350,27 @@ export function SinFechaSheet({ ideas, h, onClose, onAdd, onProposeNew }: { idea
 
 /** Finished trip: what never got a day, under the days. */
 export function LeftoverIdeas({ ideas, h }: { ideas: IdeaRow[]; h: IdeaHandlers }) {
+  const [confirm, setConfirm] = useState(false);
   if (ideas.length === 0) return null;
+  const deletable = ideas.filter((i) => h.canDelete(i));
   return (
     <section aria-label="Se quedaron sin hacer" className="mt-[var(--space-6)]">
-      <h3 className="flex min-h-11 items-center gap-2 text-body font-[var(--fw-semibold)] text-app">Se quedaron sin hacer <Count n={ideas.length} /></h3>
+      <div className="flex min-h-11 items-center gap-2">
+        <h3 className="flex flex-1 items-center gap-2 text-body font-[var(--fw-semibold)] text-app">Se quedaron sin hacer <Count n={ideas.length} /></h3>
+        {deletable.length > 1 && (
+          <button type="button" onClick={() => setConfirm(true)} className="min-h-11 px-2 text-[13px] text-muted underline-offset-[3px] hover:underline">
+            Borrar {deletable.length === ideas.length ? "las" : "mis"} {deletable.length}
+          </button>
+        )}
+      </div>
+      <DiscardChangesDialog
+        open={confirm}
+        title={`¿Borrar ${deletable.length} ideas?`}
+        message="Sus gastos, si tienen, se quedan en el plan."
+        confirmLabel="Borrar"
+        onCancel={() => setConfirm(false)}
+        onDiscard={() => { setConfirm(false); h.onDeleteMany(deletable); }}
+      />
       <ul className="border-t border-app">
         {sortIdeas(ideas).map((idea) => (
           <li key={idea.id} className="flex min-h-[60px] items-center gap-3 border-b border-app last:border-b-0">
@@ -303,6 +380,7 @@ export function LeftoverIdeas({ ideas, h }: { ideas: IdeaRow[]; h: IdeaHandlers 
               <span className="block truncate text-[13px] text-muted">
                 {[idea.ubicacion_nombre.split(",")[0], idea.interesados.length ? `interesa a ${idea.interesados.length}` : null].filter(Boolean).join(" · ")}
               </span>
+              <IdeaExpenses idea={idea} h={h} />
             </span>
             {h.canDelete(idea) && (
               <button type="button" onClick={() => h.onDelete(idea)} className="min-h-11 px-2 text-body-sm font-[var(--fw-semibold)] text-[var(--error)]">Borrar</button>
