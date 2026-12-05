@@ -17,8 +17,8 @@ test("una idea que nunca fue actividad no marca nada", () => {
 test("aviso al pasar a «Sin fecha»", () => {
   assert.equal(moveWarningText(null, 0), null);
   assert.equal(moveWarningText({ count: 1, total: "60,00 €" }, 0), "Tiene un gasto de 60,00 €. Se queda con la idea.");
-  assert.equal(moveWarningText({ count: 3, total: "80,00 €" }, 2), "Tiene 3 gastos por 80,00 € y 2 fotos puestas en ella. Se quedan con la idea.");
-  assert.equal(moveWarningText(null, 1), "Tiene una foto puesta en ella. Se queda con la idea.");
+  assert.equal(moveWarningText({ count: 3, total: "80,00 €" }, 2), "Tiene 3 gastos por 80,00 € y 2 fotos. Se quedan con la idea.");
+  assert.equal(moveWarningText(null, 1), "Tiene una foto. Se queda con la idea.");
 });
 
 test("enlaces: se completa la web y no se enlaza lo demás", () => {

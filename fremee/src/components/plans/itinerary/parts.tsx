@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Calendar, Check, ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { Calendar, Check, ChevronDown, ChevronRight, Plus, Link as LinkIcon } from "lucide-react";
 import { ACTIVITY_TYPE_OPTIONS } from "@/app/(app)/plans/[id]/_components/AddSubplanSheet";
+import { webLink } from "@/components/plans/ideas/ideasModel";
 import { bandText, hhmm, type Band } from "./itineraryModel";
 
 /** Current time, refreshed every minute (the «Ahora» line and «Empieza en…»). */
@@ -122,6 +123,8 @@ function TypeIcon({ tipo, className }: { tipo: string; className?: string }) {
 /** «Sigue · Hotel Alfama · noche 2 de 4» above the day, outside the hour line. */
 export function BandRow({ band, onOpen }: { band: Band; onOpen?: () => void }) {
   const { lead, tail } = bandText(band);
+  // Solo el día de salida: los demás quedan limpios.
+  const link = band.kind === "end" ? webLink(band.span.row.link) : null;
   const inner = (
     <>
       <span className="flex text-primary-token"><TypeIcon tipo={band.span.row.tipo} className="size-[16px]" /></span>
@@ -133,6 +136,23 @@ export function BandRow({ band, onOpen }: { band: Band; onOpen?: () => void }) {
     </>
   );
   const cls = "flex min-h-[44px] w-full items-center gap-[10px] rounded-[8px] border border-app bg-surface pl-[12px] pr-[4px] text-left text-[14px]";
+  if (link) {
+    // El enlace no puede ir dentro del botón: el botón cubre la franja y el enlace queda por encima.
+    return (
+      <div className={`${cls} relative ${onOpen ? "transition-colors hover:border-[var(--border-strong)]" : ""}`}>
+        {onOpen && <button type="button" onClick={onOpen} aria-label={`${lead}, ${tail}. Abrir`} className="absolute inset-0 rounded-[8px]" />}
+        <span className="pointer-events-none relative flex text-primary-token"><TypeIcon tipo={band.span.row.tipo} className="size-[16px]" /></span>
+        <span className="pointer-events-none relative min-w-0 flex-1 truncate">
+          <span className="font-[var(--fw-semibold)] text-app">{lead}</span>
+          <span className="text-muted"> · {tail}</span>
+        </span>
+        <a href={link} target="_blank" rel="noreferrer noopener" aria-label={`Abrir el enlace de ${band.span.row.titulo}`} className="relative flex size-[44px] shrink-0 items-center justify-center rounded-[8px] text-muted hover:text-primary-token">
+          <LinkIcon className="size-[16px]" aria-hidden />
+        </a>
+        {onOpen && <span className="pointer-events-none relative flex w-[32px] justify-center text-muted"><ChevronRight className="size-[16px]" aria-hidden /></span>}
+      </div>
+    );
+  }
   return onOpen ? (
     <button type="button" onClick={onOpen} className={`${cls} transition-colors hover:border-[var(--border-strong)]`} aria-label={`${lead}, ${tail}. Abrir`}>
       {inner}

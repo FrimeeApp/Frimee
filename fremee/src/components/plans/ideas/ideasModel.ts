@@ -39,7 +39,7 @@ export function moveWarningText(gastos: { count: number; total: string } | null,
   const g = gastos?.count ?? 0;
   const partes = [
     g === 1 ? `un gasto de ${gastos!.total}` : g > 1 ? `${g} gastos por ${gastos!.total}` : null,
-    fotos === 1 ? "una foto puesta en ella" : fotos > 1 ? `${fotos} fotos puestas en ella` : null,
+    fotos === 1 ? "una foto" : fotos > 1 ? `${fotos} fotos` : null,
   ].filter(Boolean);
   if (partes.length === 0) return null;
   return `Tiene ${partes.join(" y ")}. ${g + fotos === 1 ? "Se queda" : "Se quedan"} con la idea.`;
