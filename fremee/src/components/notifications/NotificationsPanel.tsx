@@ -117,7 +117,7 @@ function vueloMeta(tipo: string, entityId: string | null): { href: string | null
  * entity_id = {plan_id, subplan_id, actividad, plan_titulo, accion, cuando, concepto?, importe_antes?, importe_despues?}.
  */
 function actividadMeta(tipo: string, entityId: string | null, sinAutor = false): { href: string | null; label: string } {
-  let m: { plan_id?: string; actividad?: string; accion?: string; cuando?: string; concepto?: string; importe_antes?: number; importe_despues?: number; gastos?: number; total?: number } = {};
+  let m: { plan_id?: string; actividad?: string; accion?: string; cuando?: string; concepto?: string; importe_antes?: number; importe_despues?: number; gastos?: number; total?: number; actividades?: number; plan_titulo?: string; por_fechas?: boolean } = {};
   try {
     m = JSON.parse(entityId ?? "") as typeof m;
   } catch {
@@ -133,6 +133,10 @@ function actividadMeta(tipo: string, entityId: string | null, sinAutor = false):
     case "actividad_anadido": return { href: plan, label: `te ha añadido a ${actividad}${m.cuando ? `, que es el ${m.cuando}` : ""}.` };
     case "actividad_quitado": return { href: plan, label: `te ha quitado de ${actividad}.` };
     case "actividad_sin_fecha": {
+      if (m.por_fechas) {
+        const que = (m.actividades ?? 1) > 1 ? `${m.actividades} actividades en las que estabas han pasado` : `«${actividad}» ha pasado`;
+        return { href: m.plan_id ? `${plan}?ideas=1` : null, label: `Al cambiar las fechas${m.plan_titulo ? ` de ${m.plan_titulo}` : ""}, ${que} a Sin fecha.` };
+      }
       const suyos = !m.gastos ? "" : m.gastos === 1
         ? ` Su gasto de ${formatMoney(m.total ?? 0)} sigue apuntado.`
         : ` Sus gastos, ${formatMoney(m.total ?? 0)} en total, siguen apuntados.`;
@@ -153,13 +157,17 @@ function actividadMeta(tipo: string, entityId: string | null, sinAutor = false):
   }
 }
 
-/** idea_nueva / idea_borrada («Sin fecha»): entity_id = {plan_id, plan_titulo, idea, total?}. */
+/** idea_nueva / idea_borrada / idea_con_dia («Sin fecha»): entity_id = {plan_id, plan_titulo, idea, total?, actividad?, inicio_at?}. */
 function ideaMeta(tipo: string, entityId: string | null): { href: string | null; label: string } {
-  let m: { plan_id?: string; plan_titulo?: string; idea?: string; total?: number } = {};
+  let m: { plan_id?: string; plan_titulo?: string; idea?: string; total?: number; actividad?: string; inicio_at?: string } = {};
   try {
     m = JSON.parse(entityId ?? "") as typeof m;
   } catch {
     /* sin datos: el texto sale genérico */
+  }
+  if (tipo === "idea_con_dia") {
+    const dia = m.inicio_at ? new Date(m.inicio_at).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Madrid" }).replace(",", "") : null;
+    return { href: m.plan_id ? `/plans/${m.plan_id}?tab=itinerario` : null, label: `ha puesto «${m.actividad ?? "una idea"}»${dia ? ` el ${dia}` : " en el itinerario"}${m.plan_titulo ? `, en ${m.plan_titulo}` : ""}.` };
   }
   const href = m.plan_id ? `/plans/${m.plan_id}?ideas=1` : null;
   if (tipo === "idea_borrada") return { href, label: `ha borrado ${m.idea ? `tu idea «${m.idea}»` : "una idea tuya"}${m.plan_titulo ? ` de ${m.plan_titulo}` : ""}.` };
@@ -327,7 +335,7 @@ export function NotifItem({
     : n.tipo.startsWith("propuesta_") ? propuestaMeta(n.tipo, n.entity_id)
     : n.tipo.startsWith("idea_") ? ideaMeta(n.tipo, n.entity_id) : null;
   const comoFrimee = n.tipo === "recordatorio_deuda" || n.tipo === "sello_nuevo" || n.tipo.startsWith("vuelo_propio_")
-    || (n.tipo === "gasto_recalculado" && !n.actor_id) || n.tipo === "propuesta_resultado";
+    || ((n.tipo === "gasto_recalculado" || n.tipo === "actividad_sin_fecha") && !n.actor_id) || n.tipo === "propuesta_resultado";
   // Lo que el grupo ha aprobado y espera a un admin se responde desde aquí.
   const pendingId = n.tipo === "propuesta_pendiente" ? propuestaMeta(n.tipo, n.entity_id).proposalId : undefined;
   const router = useRouter();

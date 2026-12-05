@@ -34,7 +34,22 @@ export function markParkedExpenses<G extends { subplan_id: number | null; subpla
   return gastos.map((g) => (parked.has(g.subplan_id) ? { ...g, subplan_titulo: `${parked.get(g.subplan_id)} (Sin fecha)` } : g));
 }
 
-/** Asked before an activity with expenses loses its day. */
-export function moveWithExpensesText(count: number, total: string): string {
-  return count === 1 ? `Tiene un gasto de ${total}. Se queda con la idea.` : `Tiene ${count} gastos por ${total}. Se quedan con la idea.`;
+/** Lo que lleva dentro una actividad que pasa a «Sin fecha», o null si no lleva nada. */
+export function moveWarningText(gastos: { count: number; total: string } | null, fotos: number): string | null {
+  const g = gastos?.count ?? 0;
+  const partes = [
+    g === 1 ? `un gasto de ${gastos!.total}` : g > 1 ? `${g} gastos por ${gastos!.total}` : null,
+    fotos === 1 ? "una foto puesta en ella" : fotos > 1 ? `${fotos} fotos puestas en ella` : null,
+  ].filter(Boolean);
+  if (partes.length === 0) return null;
+  return `Tiene ${partes.join(" y ")}. ${g + fotos === 1 ? "Se queda" : "Se quedan"} con la idea.`;
 }
+
+/** Un enlace que se puede abrir: se añade «https://» a «www.algo.com»; lo que no es una web no se enlaza. */
+export function normalizeLink(value: string): string {
+  const v = value.trim();
+  if (!v || /^[a-z][a-z0-9+.-]*:/i.test(v)) return v;
+  return /^[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(v) ? `https://${v}` : v;
+}
+
+export const webLink = (value: string | null | undefined): string | null => (value && /^https?:\/\//i.test(value) ? value : null);

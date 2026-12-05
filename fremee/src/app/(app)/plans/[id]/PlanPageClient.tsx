@@ -1,5 +1,6 @@
 "use client";
 
+import { LeftoverDatesDialog } from "@/components/plans/modals/LeftoverDatesDialog";
 import { canProposeToGroup, proposalPayload, proposeDays, type ProposeDraft } from "@/lib/group-proposal";
 import { crearPropuestaEndpoint } from "@/services/api/endpoints/propuestas.endpoint";
 import { notifyChatMessage } from "@/components/chat/notifyChatMessage";
@@ -13,7 +14,7 @@ import { useCallContext } from "@/providers/CallProvider";
 import { ChatConversation, PhoneCallIcon, VideoCallIcon } from "@/components/chat/ChatConversation";
 import { fetchPlanChatItem, type ChatListItem } from "@/services/api/repositories/chat.repository";
 import { resolveChatName, resolveChatAvatar } from "@/services/api/repositories/chat.repository";
-import { fetchPlansByIds, fetchPlanUserRol, updatePlanEndpoint, type PlanByIdRow } from "@/services/api/endpoints/plans.endpoint";
+import { fetchPlansByIds, fetchPlanUserRol, updatePlanEndpoint, type PlanByIdRow, fetchPlanDatesEffect, changePlanDates, type LeftoverActivity } from "@/services/api/endpoints/plans.endpoint";
 import CreatePlanModal, { type EditPlanInitialValues } from "@/components/plans/modals/CreatePlanModal";
 import { createBrowserSupabaseClient } from "@/services/supabase/client";
 import { fetchSubplanes, updateSubplanTransporte, updateSubplanViaje, type SubplanRow, type TipoSubplan, TIPOS_TRANSPORTE, isTipoSubplan } from "@/services/api/endpoints/subplanes.endpoint";
@@ -58,11 +59,11 @@ import { PLACE_TBD } from "@/hooks/useCreatePlan";
 import { Itinerary, itineraryDayId } from "@/components/plans/itinerary/Itinerary";
 import { buildItinerary, isUntimed, localDayKey, tripProgressText } from "@/components/plans/itinerary/itineraryModel";
 import { MapPlaceholder, WhenVisible } from "@/components/plans/itinerary/parts";
-import { LeftoverIdeas, SinFechaCard, SinFechaRow, SinFechaSheet, type IdeaHandlers } from "@/components/plans/ideas/SinFecha";
+import { LeftoverIdeas, SinFechaCard, SinFechaRow, SinFechaSheet, type IdeaHandlers, IdeasState } from "@/components/plans/ideas/SinFecha";
 import { useIdeas } from "@/components/plans/ideas/useIdeas";
 import { DiscardChangesDialog } from "@/components/ui/DiscardChangesDialog";
 import { useIdeaDelete } from "@/components/plans/ideas/useIdeaDelete";
-import { markParkedExpenses, moveWithExpensesText } from "@/components/plans/ideas/ideasModel";
+import { markParkedExpenses } from "@/components/plans/ideas/ideasModel";
 import { PlanSettingsSheet } from "@/components/plans/permissions/PlanSettingsSheet";
 import { usePlanPermissions } from "@/components/plans/permissions/usePlanPermissions";
 import { planCan } from "@/components/plans/permissions/permissionsModel";
@@ -718,7 +719,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
   }, [balances]);
 
   // «Sin fecha»: the plan's ideas with no day yet.
-  const { ideas, reload: reloadIdeas, toggleInterest } = useIdeas(Number(id), toastError);
+  const { ideas, status: ideasStatus, reload: reloadIdeas, retry: retryIdeas, toggleInterest } = useIdeas(Number(id), toastError);
   const sortedPlanGastos = useMemo(() => {
     const sorted = [...gastos].sort((a, b) => {
       const dateDiff = new Date(b.fecha_gasto).getTime() - new Date(a.fecha_gasto).getTime();
@@ -881,7 +882,9 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     setSubplanes(rows);
   }, [id, user?.id]);
 
-  const { hidden: hiddenIdeas, remove: removeIdea } = useIdeaDelete(reloadIdeas);
+  const { hidden: hiddenIdeas, remove: removeIdea, removeMany: removeIdeas } = useIdeaDelete(reloadIdeas);
+  // Al acortar el plan se pregunta qué hacer con lo que no cabe.
+  const [leftovers, setLeftovers] = useState<{ activities: LeftoverActivity[]; choose: (c: "sin_fecha" | "eliminar" | null) => void } | null>(null);
   const visibleIdeas = useMemo(() => ideas.filter((i) => !hiddenIdeas.has(i.id)), [ideas, hiddenIdeas]);
   const { people: planPeople } = usePlanPeople(Number(id));
   const [ideaToDelete, setIdeaToDelete] = useState<IdeaRow | null>(null);
@@ -938,6 +941,16 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
     // Someone else's idea (an admin deleting it): ask first, they get a notice.
     onPropose: canPropose ? (idea) => openPropose({ idea, initial: { titulo: idea.titulo, sitio: idea.ubicacion_nombre } }) : undefined,
     onSeeVote: planChat ? () => { setIdeasOpen(false); setActiveTab("chat"); } : undefined,
+    onDeleteMany: removeIdeas,
+    expenses: (idea) => {
+      const rows = idea.subplan_id ? gastos.filter((g) => g.subplan_id === idea.subplan_id && g.estado === "CONFIRMADO") : [];
+      if (rows.length === 0) return null;
+      const total = formatMoney(rows.reduce((sum, g) => sum + Number(g.total), 0), rows[0].moneda);
+      return {
+        texto: rows.length === 1 ? `1 gasto de ${total}` : `${rows.length} gastos, ${total}`,
+        open: () => { setIdeasOpen(false); setActiveTab("gastos"); if (rows.length === 1) setSelectedGastoId(rows[0].id); },
+      };
+    },
     onDelete: (idea) => {
       const author = idea.creado_por_user_id;
       if (author && author !== user?.id && planPeople.some((p) => p.id === author)) setIdeaToDelete(idea);
@@ -1553,6 +1566,7 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
 
                 {/* Left column — itinerary */}
                 <div className="flex-1 min-w-0">
+                  <IdeasState status={ideasStatus} onRetry={retryIdeas} className="mb-[var(--space-4)] flex lg:hidden" />
                   {!isPast && <SinFechaRow ideas={visibleIdeas} onOpen={() => setIdeasOpen(true)} />}
                   <Itinerary
                     planId={plan.id}
@@ -1704,6 +1718,8 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                       </div>
                     </div>
                   )}
+
+                  <IdeasState status={ideasStatus} onRetry={retryIdeas} className="mb-[var(--space-8)] hidden lg:flex" />
 
                   {!isPast && canAdd && (
                     <SinFechaCard ideas={visibleIdeas} h={ideaHandlers} onOpen={() => setIdeasOpen(true)} onAdd={canCreate ? () => openIdeaSheet({ noDay: true }) : undefined} onProposeNew={proposeNew} />
@@ -1985,9 +2001,9 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
           onSaved={handleSubplanSaved}
           onDeleted={handleSubplanDeleted}
           gastosCount={editingSubplan ? gastos.filter((g) => g.subplan_id === editingSubplan.id).length : 0}
-          moveWarning={(() => {
+          moveExpenses={(() => {
             const own = editingSubplan ? gastos.filter((g) => g.subplan_id === editingSubplan.id) : [];
-            return own.length ? moveWithExpensesText(own.length, formatMoney(own.reduce((sum, g) => sum + g.total, 0), expenseSummary.currency)) : undefined;
+            return own.length ? { count: own.length, total: formatMoney(own.reduce((sum, g) => sum + g.total, 0), expenseSummary.currency) } : undefined;
           })()}
           isAdmin={isAdmin}
           activityExpenses={editingSubplan ? activityExpensesOf(editingSubplan.id) : undefined}
@@ -2128,6 +2144,19 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
               }
 
               const { inicioAt, finAt } = planWhenToIso(payload.when);
+              const dia = (iso: string) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+              const moved = dia(inicioAt) !== dia(plan.inicio_at) || dia(finAt) !== dia(plan.fin_at);
+              if (moved) {
+                const activities = await fetchPlanDatesEffect(planId, inicioAt, finAt);
+                let choice: "sin_fecha" | "eliminar" | null = null;
+                if (activities.length > 0) {
+                  choice = await new Promise<"sin_fecha" | "eliminar" | null>((resolve) => {
+                    setLeftovers({ activities, choose: (c) => { setLeftovers(null); resolve(c); } });
+                  });
+                  if (!choice) return false;
+                }
+                await changePlanDates(planId, inicioAt, finAt, choice);
+              }
               await updatePlanEndpoint({
                 planId,
                 titulo: payload.title,
@@ -2144,11 +2173,17 @@ export default function PlanDetailPage({ presentation = "page" }: { presentation
                 setPlan(updated[0]);
                 updatePlanDetailCache(user.id, planId, { plan: updated[0] });
               }
+              if (moved) {
+                fetchSubplanes(planId).then(applyLoadedSubplanes).catch(console.error);
+                reloadIdeas();
+              }
               setShowEditModal(false);
             }}
           />
         );
       })()}
+
+      {leftovers && plan && <LeftoverDatesDialog activities={leftovers.activities} planStart={plan.inicio_at} onChoose={leftovers.choose} />}
 
       {pagarDeuda && user?.id && (
         <PayDebtSheet

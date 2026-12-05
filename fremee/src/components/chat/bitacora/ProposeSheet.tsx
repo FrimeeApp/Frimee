@@ -248,7 +248,7 @@ export function ProposeSheet({
             <Info aria-hidden className="mt-[2px] size-[14px] shrink-0" />
             <span>
               Si se aprueba, {activityCount ? `las ${activityCount} actividades se mueven` : "las actividades se mueven"} con el viaje: el Día 1 sigue siendo el Día 1, a la misma hora.
-              {inicio && fin && fin >= inicio && tripDays(inicio, fin) < tripDays(current.inicio, current.fin) && " Solo se puede si todas las actividades siguen cabiendo."}
+              {inicio && fin && fin >= inicio && tripDays(inicio, fin) < tripDays(current.inicio, current.fin) && " Las que no quepan pasarán a «Sin fecha»."}
             </span>
           </p>
           <div className="mt-[14px] border-t border-app pt-[14px]">

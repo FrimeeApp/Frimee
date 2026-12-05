@@ -1,8 +1,9 @@
 "use client";
 
+import { webLink } from "@/components/plans/ideas/ideasModel";
 import { Fragment, useState } from "react";
 import Image from "next/image";
-import { Check, MapPin, Pencil, Plus, Users } from "lucide-react";
+import { Check, MapPin, Pencil, Plus, Users, Link as LinkIcon } from "lucide-react";
 import type { SubplanRow } from "@/services/api/endpoints/subplanes.endpoint";
 import { buildGoogleMapsDirectionsUrl, buildWazeDirectionsUrl } from "@/config/external";
 import { formatCompactRouteDistance, formatCompactRouteDuration } from "@/lib/route-formatters";
@@ -207,6 +208,11 @@ export function DayTimeline({
                     <p className="mt-[2px] text-body-sm font-[var(--fw-semibold)] text-primary-token">Empieza en {soon} min</p>
                   )}
                   {s.descripcion && <p className="mt-[2px] line-clamp-2 text-body-sm text-muted">{s.descripcion}</p>}
+                  {webLink(s.link) && (
+                    <a href={webLink(s.link)!} target="_blank" rel="noreferrer noopener" aria-label={`Abrir el enlace de ${s.titulo}`} className="mt-[2px] inline-flex min-h-[28px] items-center gap-[4px] text-body-sm text-muted underline underline-offset-[3px] hover:text-primary-token">
+                      <LinkIcon className="size-[13px] shrink-0" aria-hidden />Enlace
+                    </a>
+                  )}
                   {people.length >= 2 && (
                     <div className="mt-[6px] flex flex-wrap items-center gap-x-3 gap-y-1">
                       {s.participantes_modo === "abierta" && (

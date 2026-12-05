@@ -47,6 +47,7 @@ export type SubplanRow = {
   created_at: string;
   participantes_modo: ParticipantesModo;
   participantes: ParticipanteRow[];
+  link?: string | null;
 };
 
 export async function fetchSubplanes(planId: number): Promise<SubplanRow[]> {
@@ -59,6 +60,18 @@ export async function fetchSubplanes(planId: number): Promise<SubplanRow[]> {
     participantes_modo: row.participantes_modo ?? "todos",
     participantes: row.participantes ?? [],
   }));
+}
+
+export async function setSubplanLink(subplanId: number, link: string): Promise<void> {
+  const { error } = await createBrowserSupabaseClient().rpc("fn_subplan_set_link", { p_subplan_id: subplanId, p_link: link });
+  if (error) throw error;
+}
+
+/** Fotos y vídeos del álbum puestos a mano en una actividad. */
+export async function countSubplanPhotos(subplanId: number): Promise<number> {
+  const { count, error } = await createBrowserSupabaseClient().from("plan_fotos").select("id", { count: "exact", head: true }).eq("subplan_id", subplanId);
+  if (error) throw error;
+  return count ?? 0;
 }
 
 export type CreateSubplanParams = {
