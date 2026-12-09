@@ -1,12 +1,11 @@
 "use client";
 
-import Image from "next/image";
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
-import { ArrowLeftIcon, ChevronRightIcon } from "@/components/icons";
+import { ChevronRightIcon } from "@/components/icons";
 import {
-  Pencil, User, Shield, Calendar, Bell, Moon, Sun, Globe, Clock,
+  User, Shield, Calendar, Moon, Sun,
   Mail, MessageSquare, LogOut, Trash2, KeyRound, Eye, EyeOff, ChevronLeft, MapPin, Plane,
 } from "lucide-react";
 import { NotificationSettingsSection } from "@/components/notifications/NotificationSettingsSection";
@@ -15,7 +14,6 @@ import { fetchFlightVisibility, saveFlightVisibility, type FlightVisibility } fr
 import { BirthDatePicker } from "@/components/ui/BirthDatePicker";
 import CiudadBaseField from "@/components/profile/passport/CiudadBaseField";
 import { App } from "@capacitor/app";
-import { Camera, CameraResultType, CameraSource } from "@capacitor/camera";
 import { useAuth } from "@/providers/AuthProvider";
 import { createBrowserSupabaseClient } from "@/services/supabase/client";
 import { applyThemePreference, cacheThemePreference } from "@/services/theme/preferences";
@@ -23,14 +21,13 @@ import { buildInternalApiUrl } from "@/config/external";
 import {
   getUserSettings,
   saveUserProfileAndSettings,
-  uploadProfileImage,
   type UserSettingsTheme,
   type UserSettingsVisibility,
 } from "@/services/api/repositories/settings.repository";
 import { STORAGE_KEYS } from "@/config/storage";
 import { GOOGLE_CALENDAR_ENABLED } from "@/config/app";
 
-type BusyAction = "save" | "signout" | "delete" | "upload-image" | "change-password" | null;
+type BusyAction = "save" | "signout" | "delete" | "change-password" | null;
 type ThemeOption = UserSettingsTheme;
 type VisibilityOption = UserSettingsVisibility;
 
@@ -65,18 +62,6 @@ const DEFAULT_SETTINGS: SettingsForm = {
   googleSyncEnabled: false,
   googleSyncExportPlans: true,
 };
-
-const LANGUAGE_OPTIONS = [
-  { value: "es", label: "Español" },
-  { value: "en", label: "English" },
-];
-
-const TIMEZONE_OPTIONS = [
-  { value: "Europe/Madrid", label: "Europe/Madrid" },
-  { value: "Europe/Paris", label: "Europe/Paris" },
-  { value: "America/New_York", label: "America/New_York" },
-  { value: "America/Mexico_City", label: "America/Mexico_City" },
-];
 
 const VISIBILITY_OPTIONS: { value: VisibilityOption; label: string }[] = [
   { value: "PUBLICO", label: "Público" },
@@ -188,7 +173,6 @@ async function syncAuthUserMetadata(params: { nombre: string; profileImage: stri
 export default function SettingsPage() {
   const router = useRouter();
   const { user, profile, settings, signOut, refreshProfile, setUserSnapshot } = useAuth();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const hasLoadedRef = useRef(false);
 
   const [settingsLoading, setSettingsLoading] = useState(true);
@@ -214,12 +198,6 @@ export default function SettingsPage() {
     [form, initialForm],
   );
 
-  const displayName = useMemo(() => {
-    const base = form.nombre?.trim() || profile?.nombre?.trim();
-    return base && base.length > 0 ? base : "Tu perfil";
-  }, [form.nombre, profile?.nombre]);
-
-  const avatarFallback = displayName[0]?.toUpperCase() ?? "U";
 
   const userId = user?.id;
 
@@ -306,70 +284,6 @@ export default function SettingsPage() {
     media.addListener(onChange);
     return () => media.removeListener(onChange);
   }, [form.theme, settingsLoading]);
-
-  const uploadSelectedImage = async (file: File) => {
-    if (!user?.id) return;
-    setSaveMsg(null);
-    setErrorMsg(null);
-    setBusyAction("upload-image");
-
-    try {
-      const { publicUrl } = await uploadProfileImage({ userId: user.id, file });
-      const cacheBustedUrl = `${publicUrl}${publicUrl.includes("?") ? "&" : "?"}v=${Date.now()}`;
-      setForm((prev) => ({ ...prev, profileImage: cacheBustedUrl }));
-      setSaveMsg("Imagen actualizada. Pulsa Volver para guardar.");
-    } catch (error) {
-      const message =
-        typeof error === "object" && error && "message" in error
-          ? String(error.message)
-          : "No se pudo subir la imagen de perfil.";
-      console.warn("[settings] upload image error:", error);
-      setErrorMsg(message);
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const onPickImage = async () => {
-    if (!user?.id || busyAction !== null) return;
-
-    if (!Capacitor.isNativePlatform()) {
-      fileInputRef.current?.click();
-      return;
-    }
-
-    try {
-      const photo = await Camera.getPhoto({
-        quality: 90,
-        resultType: CameraResultType.Uri,
-        source: CameraSource.Prompt,
-      });
-
-      if (!photo.webPath) return;
-      const response = await fetch(photo.webPath);
-      const blob = await response.blob();
-      const extension = blob.type.split("/")[1] ?? "jpg";
-      const file = new File([blob], `profile-${Date.now()}.${extension}`, {
-        type: blob.type || "image/jpeg",
-      });
-      await uploadSelectedImage(file);
-    } catch (error) {
-      const message =
-        typeof error === "object" && error && "message" in error ? String(error.message) : "";
-      const cancelled = /cancel/i.test(message);
-      if (!cancelled) {
-        console.warn("[settings] pick image native error:", error);
-        setErrorMsg("No se pudo abrir camara/galeria.");
-      }
-    }
-  };
-
-  const onFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    await uploadSelectedImage(file);
-  };
 
   const onSaveSettings = async (): Promise<boolean> => {
     if (!user?.id || !hasChanges || busyAction !== null) return false;
@@ -573,7 +487,7 @@ export default function SettingsPage() {
     setFlightVis(next);
     saveFlightVisibility(next).catch(() => setFlightVis(prev));
   }
-  const disableEditing = settingsLoading || busyAction === "save" || busyAction === "upload-image";
+  const disableEditing = settingsLoading || busyAction === "save";
 
   if (settingsLoading) return <SettingsPageSkeleton />;
 
@@ -883,14 +797,6 @@ export default function SettingsPage() {
               )}
             </SettingsSection>
           </div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={onFileChange}
-            className="hidden"
-            aria-hidden="true"
-          />
         </div>
       </div>
     </div>
@@ -1035,65 +941,6 @@ function PrimaryButton({
   );
 }
 
-function SettingsButton({
-  icon,
-  label,
-  onClick,
-  disabled = false,
-  danger = false,
-  className = "",
-}: {
-  icon: ReactNode;
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  danger?: boolean;
-  className?: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`inline-flex items-center justify-center gap-[var(--space-3)] rounded-input border px-[var(--space-4)] py-[var(--space-3)] text-body font-[var(--fw-medium)] text-left transition-colors disabled:opacity-[var(--disabled-opacity)] ${className} ${
-        danger
-          ? "border-error-token bg-surface text-error-token hover:bg-surface-2"
-          : "border-app bg-surface text-app hover:bg-surface-2"
-      }`}
-    >
-      {icon}
-      <span>{label}</span>
-    </button>
-  );
-}
-
-function ModeButton({
-  active,
-  label,
-  onClick,
-  disabled = false,
-}: {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={`rounded-chip border px-[var(--space-3)] py-[var(--space-2)] text-body-sm transition-colors disabled:opacity-[var(--disabled-opacity)] ${
-        active
-          ? "border-primary-token bg-primary-token text-contrast-token"
-          : "border-app bg-surface text-app hover:bg-surface-2"
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-
 function IconModeButton({
   active,
   icon,
@@ -1154,39 +1001,10 @@ function Switch({
   );
 }
 
-function Avatar({ profileImage, fallback }: { profileImage: string | null; fallback: string }) {
-  return (
-    <div className="flex h-[var(--space-16)] w-[var(--space-16)] items-center justify-center overflow-hidden rounded-avatar border border-strong bg-surface-2 shadow-elev-2">
-      {profileImage ? (
-        <Image
-          src={profileImage}
-          alt="Foto de perfil"
-          width={64}
-          height={64}
-          className="h-full w-full object-cover"
-          unoptimized
-          referrerPolicy="no-referrer"
-        />
-      ) : (
-        <span className="text-[var(--font-h2)] font-[var(--fw-semibold)] text-app">{fallback}</span>
-      )}
-    </div>
-  );
-}
-
-
-function PencilIcon({ className = "" }: { className?: string }) {
-  return <Pencil width="17" height="17" aria-hidden className={className} />;
-}
 const UserIcon = User;
 const ShieldIcon = Shield;
 const CalendarIcon = Calendar;
-const BellIcon = Bell;
 const MoonIcon = Moon;
-const LanguageIcon = Globe;
-const ClockIcon = Clock;
 const MailIcon = Mail;
 const ChatIcon = MessageSquare;
-const LogOutIcon = LogOut;
-const TrashIcon = Trash2;
 const KeyRoundIcon = KeyRound;

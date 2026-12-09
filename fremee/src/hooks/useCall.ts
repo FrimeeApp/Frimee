@@ -162,7 +162,7 @@ export function useCall() {
           setCallState({ status: "idle" });
         }
       })
-      .subscribe((status) => console.log("[call] channel status", status));
+      .subscribe();
 
     return () => { supabase.removeChannel(channel); };
   }, [userId, recordMissed]);

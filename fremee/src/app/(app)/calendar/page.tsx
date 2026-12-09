@@ -228,7 +228,6 @@ function CalendarPageInner() {
     if (!providerToken) return;
 
     setSyncingGoogle(true);
-    console.log("[google-sync] Iniciando sincronización con Google Calendar...");
 
     try {
       const timeMin = startOfMonth(addMonths(new Date(), -12)).toISOString();
@@ -242,7 +241,6 @@ function CalendarPageInner() {
         googleSyncEnabled: settings?.google_sync_enabled,
         googleSyncExportPlans: settings?.google_sync_export_plans,
       });
-      console.log("[google-sync] Sincronización completada.");
       setReloadNonce((prev) => prev + 1);
     } catch (syncError) {
       if (syncError instanceof Error) {
@@ -251,12 +249,11 @@ function CalendarPageInner() {
         const isGoogle403 = message.includes("[google-calendar] 403");
         if (isGoogle401 || isGoogle403) {
           if (user?.id) clearCachedGoogleProviderToken(user.id);
-          console.log("[google-sync] Token expirado (401/403) — se intentará renovar en próxima sync.");
         } else {
-          console.log("[google-sync] Error en sincronización:", message);
+          console.warn("[google-sync] Error en sincronización:", message);
         }
       } else {
-        console.log("[google-sync] Error en sincronización:", syncError);
+        console.warn("[google-sync] Error en sincronización:", syncError);
       }
     } finally {
       setSyncingGoogle(false);

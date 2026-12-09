@@ -24,7 +24,6 @@ export default function AuthCallbackPage() {
         const errorDesc =
           url.searchParams.get("error_description") || url.searchParams.get("error");
         console.debug("[callback] loaded", {
-          href: window.location.href,
           hasCode: !!code,
           errorDesc,
         });
@@ -67,14 +66,6 @@ export default function AuthCallbackPage() {
             return;
           }
         }
-
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        console.log("[callback] exchange success", {
-          hasSession: !!session,
-          userId: session?.user?.id ?? null,
-        });
 
         router.replace(APP_HOME_PATH);
       } catch (e) {

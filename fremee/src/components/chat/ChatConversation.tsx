@@ -59,7 +59,7 @@ import { AnswersSheet } from "@/components/chat/bitacora/AnswersSheet";
 import { ProposeSheet } from "@/components/chat/bitacora/ProposeSheet";
 import { useGroupProposals } from "@/components/chat/bitacora/useGroupProposals";
 import { crearPropuestaEndpoint } from "@/services/api/endpoints/propuestas.endpoint";
-import { canProposeToGroup, proposalSpine, tripRangeLabel, type ProposeDraft, proposalPayload, proposeDays } from "@/lib/group-proposal";
+import { canProposeToGroup, proposalSpine, type ProposeDraft, proposalPayload, proposeDays } from "@/lib/group-proposal";
 import { PollMoment, emitPollVote, pollState, pollWinner, type PollPlanAction } from "@/components/chat/bitacora/PollMoment";
 import { matchesText } from "@/lib/text-search";
 import { getOpenChat, setOpenChat } from "@/lib/open-chat";
@@ -184,24 +184,6 @@ function ChatIconButton({
       {children}
     </button>
   );
-}
-
-function isSameDay(a: Date, b: Date): boolean {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-}
-
-function formatDateLabel(date: Date): string {
-  const now = new Date();
-  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const dateMidnight = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const diffDays = Math.round((todayMidnight.getTime() - dateMidnight.getTime()) / 86400000);
-  if (diffDays === 0) return "Hoy";
-  if (diffDays === 1) return "Ayer";
-  const sameYear = date.getFullYear() === now.getFullYear();
-  const sameMonth = sameYear && date.getMonth() === now.getMonth();
-  if (!sameYear) return date.toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
-  if (!sameMonth) return date.toLocaleDateString("es-ES", { day: "numeric", month: "long" });
-  return date.toLocaleDateString("es-ES", { day: "numeric" });
 }
 
 /** How a «Se eliminó» moment is written; «bloqueado» is only ever drawn, never stored. */

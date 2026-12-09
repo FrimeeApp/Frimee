@@ -66,7 +66,7 @@ export async function signInWithGoogleCapacitor() {
   const sub = await App.addListener("appUrlOpen", async ({ url }) => {
     // Solo procesamos el deep link que nos interesa
     if (!isOurCallbackUrl(url)) {
-      console.debug("[google] ignoring appUrlOpen", { url });
+      console.debug("[google] ignoring appUrlOpen");
       return;
     }
 
@@ -76,7 +76,7 @@ export async function signInWithGoogleCapacitor() {
         u.searchParams.get("error_description") || u.searchParams.get("error");
       const code = u.searchParams.get("code");
 
-      console.debug("[google] appUrlOpen callback received", { url, code, errorDesc });
+      console.debug("[google] appUrlOpen callback received", { hasCode: !!code, errorDesc });
 
       handled = true;
 
