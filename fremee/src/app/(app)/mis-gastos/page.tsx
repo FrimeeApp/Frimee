@@ -205,7 +205,7 @@ function MisGastosContent() {
       setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, estado: "CONFIRMADA" } : i)));
       setSelectedExpenseId(null);
     } catch {
-      alert("No se pudo confirmar. Inténtalo de nuevo.");
+      toastError("No se pudo confirmar. Inténtalo de nuevo.");
     } finally {
       setActingId(null);
     }
@@ -219,7 +219,7 @@ function MisGastosContent() {
       setSelectedExpenseId(null);
       setReloadKey((k) => k + 1);
     } catch {
-      alert("No se pudo rechazar. Inténtalo de nuevo.");
+      toastError("No se pudo rechazar. Inténtalo de nuevo.");
     } finally {
       setActingId(null);
     }
